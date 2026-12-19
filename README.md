@@ -4,7 +4,7 @@ A learning playground for [Apache Camel](https://camel.apache.org/) on Spring Bo
 
 ## Stack
 
-- Java 21
+- Java 25
 - Spring Boot 4.2
 - Camel Spring Boot 4.24
 - Jsoup for HTML parsing, camel-sql + Postgres for storage

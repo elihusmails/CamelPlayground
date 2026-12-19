@@ -18,7 +18,7 @@
     <description>Learning playground for Apache Camel on Spring Boot</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
         <camel.version>4.24.0</camel.version>
         <jsoup.version>1.24.1</jsoup.version>
     </properties>
