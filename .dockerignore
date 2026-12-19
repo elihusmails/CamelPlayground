@@ -1,0 +1,7 @@
+# Keep the build context small: Maven builds inside the image from pom.xml + src
+target/
+.git/
+.github/
+.idea/
+*.iml
+.vscode/

@@ -14,9 +14,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /**
- * Tests the save route's wiring without a database: the SQL step is replaced
- * with a mock so we only check what reaches it.
- * QuotesPersistenceIT covers the real insert against Postgres.
+ * Tests the consumer route's wiring without Kafka or a database: messages are
+ * sent straight to direct:quotes (see src/test/resources/config/application.yml)
+ * and the SQL step is replaced with a mock, so we only check what reaches it.
+ * QuotesStreamingIT covers the real Kafka topic and the real insert.
  */
 @CamelSpringBootTest
 @SpringBootTest(properties = "scraper.period=22222")
@@ -30,16 +31,20 @@ class PersistQuoteRouteTest {
     private ProducerTemplate producer;
 
     @Test
-    void passesEachQuoteToTheSqlInsert() throws Exception {
+    void turnsJsonIntoANormalizedQuoteForTheSqlInsert() throws Exception {
         AdviceWith.adviceWith(camelContext, PersistQuoteRoute.ROUTE_ID,
             route -> route.weaveById("insert-quote").replace().to("mock:sql"));
         camelContext.start();
 
-        Quote quote = new Quote("Simple is better.", "Someone", List.of("advice"));
         MockEndpoint sql = camelContext.getEndpoint("mock:sql", MockEndpoint.class);
-        sql.expectedBodiesReceived(quote);
+        sql.expectedBodiesReceived(
+            new Quote("Simple is better.", "Someone", List.of("advice", "life")));
 
-        producer.sendBody(PersistQuoteRoute.ENDPOINT, quote);
+        // What the scrape route would have put on the topic, with untidy fields
+        producer.sendBody("direct:quotes", """
+            {"text": "  Simple   is better. ", "author": "Someone",
+             "tags": ["Life", "advice", "life"]}
+            """);
 
         sql.assertIsSatisfied();
     }

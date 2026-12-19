@@ -1,14 +1,20 @@
 package com.elihusmails.camelplayground.routes;
 
+import com.elihusmails.camelplayground.quotes.Quote;
 import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.jackson3.JacksonDataFormat;
+import org.apache.camel.component.kafka.KafkaConstants;
 import org.springframework.stereotype.Component;
 
 /**
- * Fetch and parse: on a timer, GET a quotes.toscrape.com page, parse it with
- * Jsoup into Quote objects, and hand each one to {@link PersistQuoteRoute#ENDPOINT}.
+ * Producer side of the stream: on a timer, GET a quotes.toscrape.com page,
+ * parse it with Jsoup into Quote objects, and publish each one to Kafka as JSON.
  *
- * The hand-off endpoint is the seam between "fetch/parse" and "save", so a
- * broker such as Kafka can later sit between the two routes.
+ * The author is used as the Kafka message key, so all quotes by one author
+ * land on the same partition (and so stay in order relative to each other).
+ *
+ * Where messages go is the {@code quotes.publish-uri} property: a Kafka topic
+ * normally, {@code direct:quotes} in unit tests so no broker is needed.
  */
 @Component
 public class ScrapeQuotesRoute extends RouteBuilder {
@@ -26,7 +32,9 @@ public class ScrapeQuotesRoute extends RouteBuilder {
             .bean("quoteParser", "parse")
             .log("Parsed ${body.size()} quotes")
             .split(body())
-                .to(PersistQuoteRoute.ENDPOINT)
+                .setHeader(KafkaConstants.KEY, simple("${body.author}"))
+                .marshal(new JacksonDataFormat(Quote.class))
+                .to("{{quotes.publish-uri}}").id("publish-quote")
             .end();
     }
 }

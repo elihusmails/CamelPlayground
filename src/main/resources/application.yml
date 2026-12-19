@@ -16,6 +16,10 @@ camel:
     name: camel-playground
     # Keep the JVM alive so the timer keeps firing when run with spring-boot:run
     run-controller: true
+  component:
+    kafka:
+      # Override with CAMEL_COMPONENT_KAFKA_BROKERS (docker-compose sets kafka:9092)
+      brokers: localhost:9092
 
 heartbeat:
   period: 5000
@@ -27,3 +31,13 @@ scraper:
   period: 60000
   delay: 1000
   enabled: true
+
+quotes:
+  # Kafka topic that sits between the scrape route and the persist route
+  topic: quotes
+  # The scrape route publishes here...
+  publish-uri: kafka:${quotes.topic}
+  # ...and the persist route consumes from here. A fixed group id means a
+  # restarted app carries on from its last committed offset; "earliest" means
+  # a brand new group starts from the beginning of the topic.
+  consume-uri: kafka:${quotes.topic}?groupId=camel-playground&autoOffsetReset=earliest

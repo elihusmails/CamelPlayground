@@ -34,5 +34,36 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: surefire-reports
-          path: target/surefire-reports/
+          name: test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+
+  docker:
+    name: docker build
+    # Only build the image once the tests have passed
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check docker-compose.yml is valid
+        run: docker compose config --quiet
+
+      # Buildx is Docker's BuildKit builder; it enables the GitHub Actions layer cache below
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          # Build only; nothing is pushed to a registry yet
+          push: false
+          load: true
+          tags: camel-playground:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Show image size
+        run: docker image ls camel-playground
