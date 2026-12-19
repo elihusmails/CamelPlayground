@@ -7,6 +7,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
+import com.elihusmails.camelplayground.quotes.QuotesConfiguration;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.test.spring.junit6.CamelSpringBootTest;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,9 @@ class ObservabilityTest {
     @Autowired
     private ProducerTemplate producer;
 
+    @Autowired
+    private MeterRegistry meters;
+
     @Test
     void healthIsUpWithDetailsOfEachCheck() throws Exception {
         JsonNode health = getJson("/actuator/health");
@@ -55,6 +60,16 @@ class ObservabilityTest {
         producer.sendBody("direct:quotes", "not JSON");
 
         assertThat(count("quotes.dead.lettered")).isEqualTo(before + 1);
+        // The route incremented the counter registered at startup, not a second one
+        assertThat(meters.find("quotes.dead.lettered").counters()).hasSize(1);
+    }
+
+    @Test
+    void everyCounterExistsFromStartup() throws Exception {
+        // So Prometheus sees each one at 0 before its first increment
+        for (String counter : QuotesConfiguration.COUNTERS) {
+            assertThat(get("/actuator/metrics/" + counter).statusCode()).as(counter).isEqualTo(200);
+        }
     }
 
     @Test
@@ -71,7 +86,9 @@ class ObservabilityTest {
         JsonNode routes = getJson("/actuator/camelroutes");
 
         assertThat(routes.valueStream().map(route -> route.get("id").asString()))
-            .contains("scrape-quotes", "persist-quote", "quote-dead-letter", "find-quotes", "get-quote");
+            .contains("scrape-quotes", "persist-quote", "quote-dead-letter", "find-quotes", "get-quote",
+                "rest-openapi")
+            .noneMatch(id -> id.startsWith("route")); // no generated ids left
     }
 
     /** The value of a counter, 0 if nothing has counted it yet. */
