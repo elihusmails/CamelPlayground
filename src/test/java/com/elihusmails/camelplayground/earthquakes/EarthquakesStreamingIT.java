@@ -45,6 +45,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @CamelSpringBootTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "earthquakes.period=77777",
+    "kafka-topics.declare=true", // as the app does, so topics get their declared partitions
     // Undo the unit-test direct: endpoints so messages really go through Kafka
     "earthquakes.publish-uri=kafka:${earthquakes.topic}",
     "earthquakes.consume-uri=kafka:${earthquakes.topic}?groupId=earthquakes-it&autoOffsetReset=earliest"

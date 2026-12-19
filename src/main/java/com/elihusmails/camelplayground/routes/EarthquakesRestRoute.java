@@ -1,11 +1,14 @@
 package com.elihusmails.camelplayground.routes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import com.elihusmails.camelplayground.earthquakes.Earthquake;
 import com.elihusmails.camelplayground.earthquakes.EarthquakeQuery;
 import com.elihusmails.camelplayground.earthquakes.KmlDocument;
+import com.elihusmails.camelplayground.geo.Kml;
+import com.elihusmails.camelplayground.geo.NetworkLinks;
 import org.apache.camel.Exchange;
 import org.apache.camel.Message;
 import org.apache.camel.builder.RouteBuilder;
@@ -37,7 +40,7 @@ public class EarthquakesRestRoute extends RouteBuilder {
     public static final String KML_ROUTE_ID = "earthquakes-kml";
     public static final String NETWORK_LINK_ROUTE_ID = "earthquake-network-link";
 
-    public static final String KML_CONTENT_TYPE = "application/vnd.google-earth.kml+xml";
+    public static final String KML_CONTENT_TYPE = Kml.CONTENT_TYPE;
 
     /** Exchange property: errors from this route are plain text, not JSON. */
     private static final String PLAIN_ERRORS = "plainErrors";
@@ -122,12 +125,10 @@ public class EarthquakesRestRoute extends RouteBuilder {
         from("direct:" + NETWORK_LINK_ROUTE_ID)
             .routeId(NETWORK_LINK_ROUTE_ID)
             .setProperty(PLAIN_ERRORS, constant(true))
-            .process(EarthquakesRestRoute::networkLinkHref)
+            .process(exchange -> NetworkLinks.document(exchange, "USGS earthquakes (CamelPlayground)",
+                List.of(link(query(exchange.getIn())))))
             .to("freemarker:templates/network-link.kml.ftlx")
-            .setHeader(Exchange.CONTENT_TYPE, constant(KML_CONTENT_TYPE))
-            // Browsers save it as a file, which Google Earth Pro opens
-            .setHeader("Content-Disposition",
-                constant("attachment; filename=\"camel-playground-earthquakes.kml\""));
+            .process(exchange -> NetworkLinks.asAttachment(exchange, "camel-playground-earthquakes.kml"));
     }
 
     /** Reads the query parameters (which arrive as headers) into the SQL's parameters. */
@@ -136,18 +137,15 @@ public class EarthquakesRestRoute extends RouteBuilder {
     }
 
     /**
-     * The NetworkLink's href: this server's /api/earthquakes.kml, as the client reached
-     * it (its Host header), with the filters it was given.
+     * The earthquakes' network link: the KML for the area in view, every minute (USGS
+     * updates its feed every minute), with the given filters.
      */
-    static void networkLinkHref(Exchange exchange) {
-        Message in = exchange.getIn();
-        String host = in.getHeader("Host", "localhost:8080", String.class);
-        String scheme = in.getHeader("X-Forwarded-Proto", "http", String.class);
-        String href = scheme + "://" + host + "/api/earthquakes.kml?" + query(in).filtersAsQueryString();
-        exchange.getIn().setBody(Map.of("href", href));
+    public static NetworkLinks.Link link(EarthquakeQuery query) {
+        return new NetworkLinks.Link("USGS earthquakes", "/api/earthquakes.kml?" + query.filtersAsQueryString(),
+            60, true);
     }
 
-    private static EarthquakeQuery query(Message in) {
+    static EarthquakeQuery query(Message in) {
         return EarthquakeQuery.parse(in.getHeader("bbox", String.class), in.getHeader("minMagnitude", String.class),
             in.getHeader("hours", String.class), in.getHeader("limit", String.class));
     }

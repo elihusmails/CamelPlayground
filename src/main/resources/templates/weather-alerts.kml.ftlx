@@ -1,0 +1,40 @@
+<#ftl output_format="XML">
+<?xml version="1.0" encoding="UTF-8"?>
+<#-- Active NWS weather alerts in view, as KML for Google Earth. The model comes
+     from WeatherAlertsKml.of; coordinates are longitude,latitude. -->
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>NWS weather alerts</name>
+    <description>${body.description}</description>
+<#list body.folders as folder>
+    <Style id="${folder.styleId}">
+      <LineStyle><color>${folder.lineColor}</color><width>1.5</width></LineStyle>
+      <PolyStyle><color>${folder.fillColor}</color></PolyStyle>
+    </Style>
+</#list>
+<#list body.folders as folder>
+    <Folder>
+      <name>${folder.name}</name>
+  <#list folder.placemarks as p>
+      <Placemark>
+        <name>${p.name}</name>
+        <description>${p.description}</description>
+        <TimeSpan><begin>${p.begin}</begin><end>${p.end}</end></TimeSpan>
+        <styleUrl>#${folder.styleId}</styleUrl>
+        <MultiGeometry>
+    <#list p.polygons as polygon>
+          <Polygon>
+            <tessellate>1</tessellate>
+            <outerBoundaryIs><LinearRing><coordinates>${polygon.outer}</coordinates></LinearRing></outerBoundaryIs>
+      <#list polygon.inner as hole>
+            <innerBoundaryIs><LinearRing><coordinates>${hole}</coordinates></LinearRing></innerBoundaryIs>
+      </#list>
+          </Polygon>
+    </#list>
+        </MultiGeometry>
+      </Placemark>
+  </#list>
+    </Folder>
+</#list>
+  </Document>
+</kml>

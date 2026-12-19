@@ -1,0 +1,57 @@
+<#ftl output_format="XML">
+<?xml version="1.0" encoding="UTF-8"?>
+<#-- Where the ISS is, as KML for Google Earth. The model comes from IssKml.of;
+     coordinates are longitude,latitude,altitude in metres above sea level. -->
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>International Space Station</name>
+    <description>${body.description}</description>
+    <Style id="iss">
+      <IconStyle>
+        <color>ff00d7ff</color>
+        <scale>1.6</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/star.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><scale>1.1</scale></LabelStyle>
+      <LineStyle><color>ff00d7ff</color><width>1.5</width></LineStyle>
+    </Style>
+    <Style id="track">
+      <LineStyle><color>ff00d7ff</color><width>2</width></LineStyle>
+    </Style>
+    <Style id="ground-track">
+      <LineStyle><color>99ffffff</color><width>1.5</width></LineStyle>
+    </Style>
+<#if body.track??>
+    <Placemark>
+      <name>${body.trackName}</name>
+      <styleUrl>#track</styleUrl>
+      <LineString>
+        <altitudeMode>absolute</altitudeMode>
+        <coordinates>${body.track}</coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>Ground track</name>
+      <styleUrl>#ground-track</styleUrl>
+      <LineString>
+        <tessellate>1</tessellate>
+        <altitudeMode>clampToGround</altitudeMode>
+        <coordinates>${body.groundTrack}</coordinates>
+      </LineString>
+    </Placemark>
+</#if>
+<#if body.current??>
+    <Placemark>
+      <name>ISS</name>
+      <description>${body.current.description}</description>
+      <styleUrl>#iss</styleUrl>
+      <Point>
+        <#-- extrude draws a line from the station down to the ground -->
+        <extrude>1</extrude>
+        <altitudeMode>absolute</altitudeMode>
+        <coordinates>${body.current.coordinates}</coordinates>
+      </Point>
+    </Placemark>
+</#if>
+  </Document>
+</kml>

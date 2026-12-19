@@ -44,6 +44,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @CamelSpringBootTest
 @SpringBootTest(properties = {
     "scraper.period=44444",
+    "kafka-topics.declare=true", // as the app does, so topics get their declared partitions
     // Use Kafka again (the unit-test config swaps it for direct: and mock:), on topics of its own
     "quotes.topic=quotes-redelivery-it",
     "quotes.publish-uri=kafka:${quotes.topic}",

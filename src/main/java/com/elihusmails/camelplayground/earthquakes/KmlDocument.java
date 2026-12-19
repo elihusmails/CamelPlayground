@@ -1,12 +1,12 @@
 package com.elihusmails.camelplayground.earthquakes;
 
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import com.elihusmails.camelplayground.geo.Kml;
 
 /**
  * Builds what templates/earthquakes.kml.ftlx needs: the earthquakes grouped into
@@ -63,9 +63,6 @@ public final class KmlDocument {
         }
     }
 
-    private static final DateTimeFormatter WHEN =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC);
-
     private KmlDocument() {
     }
 
@@ -106,27 +103,24 @@ public final class KmlDocument {
         StringBuilder html = new StringBuilder()
             .append("<b>M ").append(magnitude)
             .append(quake.magnitudeType() == null ? "" : " " + quake.magnitudeType()).append("</b> ")
-            .append(escapeHtml(quake.place() == null ? "" : quake.place())).append("<br/>")
-            .append(WHEN.format(quake.time()));
+            .append(Kml.escapeHtml(quake.place() == null ? "" : quake.place())).append("<br/>")
+            .append(Kml.readable(quake.time()));
         if (quake.depthKm() != null) {
             html.append(String.format(Locale.ROOT, ", %.1f km deep", quake.depthKm()));
         }
         if (quake.status() != null) {
-            html.append(", ").append(escapeHtml(quake.status()));
+            html.append(", ").append(Kml.escapeHtml(quake.status()));
         }
         if (quake.tsunami()) {
             html.append("<br/><b>Tsunami message issued</b>");
         }
         if (quake.url() != null) {
-            html.append("<br/><a href=\"").append(escapeHtml(quake.url())).append("\">USGS event page</a>");
+            html.append("<br/><a href=\"").append(Kml.escapeHtml(quake.url())).append("\">USGS event page</a>");
         }
         p.put("description", html.toString());
         p.put("when", quake.time().toString());
-        p.put("coordinates", String.format(Locale.ROOT, "%.5f,%.5f", quake.longitude(), quake.latitude()));
+        p.put("coordinates", Kml.coordinate(quake.longitude(), quake.latitude()));
         return p;
     }
 
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
-    }
 }

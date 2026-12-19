@@ -3,10 +3,10 @@
   "title": "CamelPlayground",
   "tags": [
     "camel",
-    "quotes",
-    "earthquakes"
+    "kafka",
+    "geo"
   ],
-  "description": "The quotes and earthquakes pipelines: fetching, Kafka, saving, dead letters, the API",
+  "description": "Every pipeline: quotes, earthquakes, weather alerts, fires and the ISS, through Kafka; Camel's routes; the API",
   "timezone": "browser",
   "schemaVersion": 41,
   "version": 1,
@@ -47,7 +47,7 @@
       "description": "Rows inserted into Postgres in the time range",
       "gridPos": {
         "h": 5,
-        "w": 5,
+        "w": 4,
         "x": 0,
         "y": 1
       },
@@ -111,8 +111,8 @@
       "description": "Quotes the scraper had not seen before, sent to Kafka",
       "gridPos": {
         "h": 5,
-        "w": 5,
-        "x": 5,
+        "w": 4,
+        "x": 4,
         "y": 1
       },
       "targets": [
@@ -175,8 +175,8 @@
       "description": "Quotes the idempotent consumer skipped as already published",
       "gridPos": {
         "h": 5,
-        "w": 5,
-        "x": 10,
+        "w": 4,
+        "x": 8,
         "y": 1
       },
       "targets": [
@@ -240,7 +240,7 @@
       "gridPos": {
         "h": 5,
         "w": 4,
-        "x": 15,
+        "x": 12,
         "y": 1
       },
       "targets": [
@@ -303,8 +303,8 @@
       "description": "Messages sent to quotes.dlq because they could never be saved. Read them with kafka-console-consumer on quotes.dlq (see the README).",
       "gridPos": {
         "h": 5,
-        "w": 5,
-        "x": 19,
+        "w": 8,
+        "x": 16,
         "y": 1
       },
       "targets": [
@@ -1029,7 +1029,7 @@
     },
     {
       "type": "row",
-      "title": "Camel routes: quotes and heartbeat",
+      "title": "Weather alerts",
       "id": 17,
       "collapsed": false,
       "gridPos": {
@@ -1041,17 +1041,17 @@
       "panels": []
     },
     {
-      "type": "timeseries",
-      "title": "Exchanges per route (per minute)",
+      "type": "stat",
+      "title": "Alerts saved",
       "id": 18,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Messages each route handled",
+      "description": "Alerts inserted into Postgres in the time range",
       "gridPos": {
-        "h": 8,
-        "w": 8,
+        "h": 5,
+        "w": 4,
         "x": 0,
         "y": 29
       },
@@ -1062,8 +1062,1558 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
+          "expr": "sum(weather_alerts_saved_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#00a888"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#00a888",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "New alerts published",
+      "id": 19,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Alerts not saved before, sent to Kafka",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 4,
+        "y": 29
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(weather_alerts_published_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Ended (tombstones)",
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Alerts no longer active, published as tombstones (a key with a null value) to the compacted topic",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 8,
+        "y": 29
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(weather_alerts_ended_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e76624"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e76624",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Rows deleted",
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Rows the consumer deleted on a tombstone",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 12,
+        "y": 29
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(weather_alerts_deleted_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#d28e05"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d28e05",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Zones fetched",
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Zone outlines fetched from the NWS; each is fetched once, then kept",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 16,
+        "y": 29
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(weather_zones_fetched_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#9c9c9c"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#9c9c9c",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Dead-lettered",
+      "id": 23,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Messages sent to weather-alerts.dlq because they could never be saved",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 20,
+        "y": 29
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(weather_alerts_dead_lettered_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Alert flow (per minute)",
+      "id": 24,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "New alerts published and saved, and ended ones tombstoned and deleted",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "range": true,
-          "expr": "sum by (routeId) (rate(camel_exchanges_total{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|find-quotes|get-quote|heartbeat\"}[$__rate_interval])) * 60",
+          "expr": "sum(rate(weather_alerts_published_total[$__rate_interval])) * 60",
+          "legendFormat": "Published"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(weather_alerts_ended_total[$__rate_interval])) * 60",
+          "legendFormat": "Ended (tombstones)"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(weather_alerts_saved_total[$__rate_interval])) * 60",
+          "legendFormat": "Saved"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(weather_alerts_deleted_total[$__rate_interval])) * 60",
+          "legendFormat": "Deleted"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Published"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ended (tombstones)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Saved"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Deleted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Zone fetches (per minute)",
+      "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Zone outlines fetched for alerts with no polygon of their own. Most are fetched in the first few minutes",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 34
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(weather_zones_fetched_total[$__rate_interval])) * 60",
+          "legendFormat": "Zones fetched"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(weather_zones_failed_total[$__rate_interval])) * 60",
+          "legendFormat": "Zone fetches failed"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Zones fetched"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Zone fetches failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Fires",
+      "id": 26,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Detections saved",
+      "id": 27,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Detections inserted into Postgres in the time range",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 0,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(fires_saved_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#00a888"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#00a888",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "New detections published",
+      "id": 28,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Detections the feed had not published before",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 4,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(fires_published_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Already published, skipped",
+      "id": 29,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Detections in the 24-hour file that an earlier fetch published",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 8,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(fires_duplicates_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e76624"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e76624",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Batches sent",
+      "id": 30,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Fetches that had new detections: each sent all of them to Kafka as one exchange",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 12,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(fires_batches_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#9c9c9c"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#9c9c9c",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Detections purged",
+      "id": 31,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Old detections deleted from Postgres",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 16,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(fires_purged_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#9c9c9c"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#9c9c9c",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Dead-lettered",
+      "id": 32,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Messages sent to fires.dlq because they could never be saved",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 20,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(fires_dead_lettered_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Fire flow (per minute)",
+      "id": 33,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Each fetch of the FIRMS file every 15 minutes, and the three consumers saving what it published",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 48
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(fires_published_total[$__rate_interval])) * 60",
+          "legendFormat": "Published"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(fires_duplicates_total[$__rate_interval])) * 60",
+          "legendFormat": "Already published, skipped"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(fires_saved_total[$__rate_interval])) * 60",
+          "legendFormat": "Saved"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Published"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Already published, skipped"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Saved"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Dead letters (per minute)",
+      "id": 34,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Messages sent to fires.dlq",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 48
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(fires_dead_lettered_total[$__rate_interval])) * 60",
+          "legendFormat": "Dead-lettered"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dead-lettered"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "International Space Station",
+      "id": 35,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 56
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Positions published",
+      "id": 36,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Positions fetched from wheretheiss.at and sent to Kafka",
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 0,
+        "y": 57
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(iss_positions_published_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Added to the track",
+      "id": 37,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Positions this instance's consumer added to its in-memory track. After a restart it first replays the topic's last six hours",
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 8,
+        "y": 57
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(iss_positions_tracked_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#00a888"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#00a888",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Fetch failures",
+      "id": 38,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Fetches that failed; the next one, 5 s later, tries again",
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 16,
+        "y": 57
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(iss_fetch_failures_total)",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#9c9c9c"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#9c9c9c",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "delta"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Position flow (per minute)",
+      "id": 39,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "About 12 a minute, one every 5 seconds",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 62
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(iss_positions_published_total[$__rate_interval])) * 60",
+          "legendFormat": "Published"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum(rate(iss_positions_tracked_total[$__rate_interval])) * 60",
+          "legendFormat": "Added to the track"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Published"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Added to the track"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Camel routes: quotes and earthquakes",
+      "id": 40,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 70
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Exchanges per route (per minute)",
+      "id": 41,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Messages each route handled",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 71
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum by (routeId) (rate(camel_exchanges_total{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|earthquake-feed|persist-earthquake|earthquake-dead-letter|heartbeat\"}[$__rate_interval])) * 60",
           "legendFormat": "{{routeId}}"
         }
       ],
@@ -1132,7 +2682,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "find-quotes"
+              "options": "earthquake-feed"
             },
             "properties": [
               {
@@ -1147,7 +2697,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "get-quote"
+              "options": "persist-earthquake"
             },
             "properties": [
               {
@@ -1162,7 +2712,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "heartbeat"
+              "options": "earthquake-dead-letter"
             },
             "properties": [
               {
@@ -1170,6 +2720,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "heartbeat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9887ef"
                 }
               }
             ]
@@ -1192,17 +2757,17 @@
     {
       "type": "timeseries",
       "title": "Failed exchanges per route (per minute)",
-      "id": 19,
+      "id": 42,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Exchanges that ended in an error. A database outage shows here on persist-quote while Kafka redelivers",
+      "description": "Exchanges that ended in an error. A database outage shows here on persist-quote or persist-earthquake while Kafka redelivers",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 29
+        "y": 71
       },
       "targets": [
         {
@@ -1212,7 +2777,7 @@
             "uid": "prometheus"
           },
           "range": true,
-          "expr": "sum by (routeId) (rate(camel_exchanges_failed_total{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|find-quotes|get-quote|heartbeat\"}[$__rate_interval])) * 60",
+          "expr": "sum by (routeId) (rate(camel_exchanges_failed_total{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|earthquake-feed|persist-earthquake|earthquake-dead-letter|heartbeat\"}[$__rate_interval])) * 60",
           "legendFormat": "{{routeId}}"
         }
       ],
@@ -1281,7 +2846,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "find-quotes"
+              "options": "earthquake-feed"
             },
             "properties": [
               {
@@ -1296,7 +2861,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "get-quote"
+              "options": "persist-earthquake"
             },
             "properties": [
               {
@@ -1311,7 +2876,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "heartbeat"
+              "options": "earthquake-dead-letter"
             },
             "properties": [
               {
@@ -1319,6 +2884,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "heartbeat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9887ef"
                 }
               }
             ]
@@ -1341,7 +2921,7 @@
     {
       "type": "timeseries",
       "title": "Mean time per exchange, by route",
-      "id": 20,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1351,7 +2931,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 29
+        "y": 71
       },
       "targets": [
         {
@@ -1361,7 +2941,7 @@
             "uid": "prometheus"
           },
           "range": true,
-          "expr": "sum by (routeId) (rate(camel_route_policy_seconds_sum{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|find-quotes|get-quote|heartbeat\"}[$__rate_interval])) / sum by (routeId) (rate(camel_route_policy_seconds_count{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|find-quotes|get-quote|heartbeat\"}[$__rate_interval]))",
+          "expr": "sum by (routeId) (rate(camel_route_policy_seconds_sum{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|earthquake-feed|persist-earthquake|earthquake-dead-letter|heartbeat\"}[$__rate_interval])) / sum by (routeId) (rate(camel_route_policy_seconds_count{eventType=\"route\", routeId=~\"scrape-quotes|persist-quote|quote-dead-letter|earthquake-feed|persist-earthquake|earthquake-dead-letter|heartbeat\"}[$__rate_interval]))",
           "legendFormat": "{{routeId}}"
         }
       ],
@@ -1430,7 +3010,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "find-quotes"
+              "options": "earthquake-feed"
             },
             "properties": [
               {
@@ -1445,7 +3025,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "get-quote"
+              "options": "persist-earthquake"
             },
             "properties": [
               {
@@ -1460,7 +3040,482 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "earthquake-dead-letter"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "heartbeat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9887ef"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Camel routes: weather alerts and ISS",
+      "id": 44,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 79
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Exchanges per route (per minute)",
+      "id": 45,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Messages each route handled",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 80
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum by (routeId) (rate(camel_exchanges_total{eventType=\"route\", routeId=~\"weather-alert-feed|weather-alert-zones|persist-weather-alert|weather-alert-dead-letter|iss-position|iss-track\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{routeId}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-feed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-zones"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "persist-weather-alert"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-dead-letter"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "iss-position"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "iss-track"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed exchanges per route (per minute)",
+      "id": 46,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Exchanges that ended in an error. A database outage shows here on persist-weather-alert while Kafka redelivers",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 80
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum by (routeId) (rate(camel_exchanges_failed_total{eventType=\"route\", routeId=~\"weather-alert-feed|weather-alert-zones|persist-weather-alert|weather-alert-dead-letter|iss-position|iss-track\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{routeId}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-feed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-zones"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "persist-weather-alert"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-dead-letter"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "iss-position"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "iss-track"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Mean time per exchange, by route",
+      "id": 47,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Average time from a message entering a route to it leaving, over each interval",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 80
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "range": true,
+          "expr": "sum by (routeId) (rate(camel_route_policy_seconds_sum{eventType=\"route\", routeId=~\"weather-alert-feed|weather-alert-zones|persist-weather-alert|weather-alert-dead-letter|iss-position|iss-track\"}[$__rate_interval])) / sum by (routeId) (rate(camel_route_policy_seconds_count{eventType=\"route\", routeId=~\"weather-alert-feed|weather-alert-zones|persist-weather-alert|weather-alert-dead-letter|iss-position|iss-track\"}[$__rate_interval]))",
+          "legendFormat": "{{routeId}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-feed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-zones"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "persist-weather-alert"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "weather-alert-dead-letter"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "iss-position"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "iss-track"
             },
             "properties": [
               {
@@ -1489,21 +3544,21 @@
     },
     {
       "type": "row",
-      "title": "Camel routes: earthquakes",
-      "id": 21,
+      "title": "Camel routes: fires",
+      "id": 48,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 88
       },
       "panels": []
     },
     {
       "type": "timeseries",
       "title": "Exchanges per route (per minute)",
-      "id": 22,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1513,7 +3568,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 38
+        "y": 89
       },
       "targets": [
         {
@@ -1523,7 +3578,7 @@
             "uid": "prometheus"
           },
           "range": true,
-          "expr": "sum by (routeId) (rate(camel_exchanges_total{eventType=\"route\", routeId=~\"earthquake-feed|persist-earthquake|earthquake-dead-letter|find-earthquakes|earthquakes-kml|earthquake-network-link\"}[$__rate_interval])) * 60",
+          "expr": "sum by (routeId) (rate(camel_exchanges_total{eventType=\"route\", routeId=~\"fire-feed|persist-fire|fire-dead-letter|purge-fires\"}[$__rate_interval])) * 60",
           "legendFormat": "{{routeId}}"
         }
       ],
@@ -1547,7 +3602,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "earthquake-feed"
+              "options": "fire-feed"
             },
             "properties": [
               {
@@ -1562,7 +3617,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "persist-earthquake"
+              "options": "persist-fire"
             },
             "properties": [
               {
@@ -1577,7 +3632,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "earthquake-dead-letter"
+              "options": "fire-dead-letter"
             },
             "properties": [
               {
@@ -1592,7 +3647,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "find-earthquakes"
+              "options": "purge-fires"
             },
             "properties": [
               {
@@ -1600,36 +3655,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#d28e05"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "earthquakes-kml"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e24d8b"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "earthquake-network-link"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#0aac23"
                 }
               }
             ]
@@ -1652,17 +3677,17 @@
     {
       "type": "timeseries",
       "title": "Failed exchanges per route (per minute)",
-      "id": 23,
+      "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Exchanges that ended in an error. A database outage shows here on persist-earthquake while Kafka redelivers",
+      "description": "Exchanges that ended in an error. A database outage shows here on persist-fire while Kafka redelivers",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 38
+        "y": 89
       },
       "targets": [
         {
@@ -1672,7 +3697,7 @@
             "uid": "prometheus"
           },
           "range": true,
-          "expr": "sum by (routeId) (rate(camel_exchanges_failed_total{eventType=\"route\", routeId=~\"earthquake-feed|persist-earthquake|earthquake-dead-letter|find-earthquakes|earthquakes-kml|earthquake-network-link\"}[$__rate_interval])) * 60",
+          "expr": "sum by (routeId) (rate(camel_exchanges_failed_total{eventType=\"route\", routeId=~\"fire-feed|persist-fire|fire-dead-letter|purge-fires\"}[$__rate_interval])) * 60",
           "legendFormat": "{{routeId}}"
         }
       ],
@@ -1696,7 +3721,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "earthquake-feed"
+              "options": "fire-feed"
             },
             "properties": [
               {
@@ -1711,7 +3736,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "persist-earthquake"
+              "options": "persist-fire"
             },
             "properties": [
               {
@@ -1726,7 +3751,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "earthquake-dead-letter"
+              "options": "fire-dead-letter"
             },
             "properties": [
               {
@@ -1741,7 +3766,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "find-earthquakes"
+              "options": "purge-fires"
             },
             "properties": [
               {
@@ -1749,36 +3774,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#d28e05"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "earthquakes-kml"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e24d8b"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "earthquake-network-link"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#0aac23"
                 }
               }
             ]
@@ -1801,7 +3796,7 @@
     {
       "type": "timeseries",
       "title": "Mean time per exchange, by route",
-      "id": 24,
+      "id": 51,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1811,7 +3806,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 38
+        "y": 89
       },
       "targets": [
         {
@@ -1821,7 +3816,7 @@
             "uid": "prometheus"
           },
           "range": true,
-          "expr": "sum by (routeId) (rate(camel_route_policy_seconds_sum{eventType=\"route\", routeId=~\"earthquake-feed|persist-earthquake|earthquake-dead-letter|find-earthquakes|earthquakes-kml|earthquake-network-link\"}[$__rate_interval])) / sum by (routeId) (rate(camel_route_policy_seconds_count{eventType=\"route\", routeId=~\"earthquake-feed|persist-earthquake|earthquake-dead-letter|find-earthquakes|earthquakes-kml|earthquake-network-link\"}[$__rate_interval]))",
+          "expr": "sum by (routeId) (rate(camel_route_policy_seconds_sum{eventType=\"route\", routeId=~\"fire-feed|persist-fire|fire-dead-letter|purge-fires\"}[$__rate_interval])) / sum by (routeId) (rate(camel_route_policy_seconds_count{eventType=\"route\", routeId=~\"fire-feed|persist-fire|fire-dead-letter|purge-fires\"}[$__rate_interval]))",
           "legendFormat": "{{routeId}}"
         }
       ],
@@ -1845,7 +3840,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "earthquake-feed"
+              "options": "fire-feed"
             },
             "properties": [
               {
@@ -1860,7 +3855,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "persist-earthquake"
+              "options": "persist-fire"
             },
             "properties": [
               {
@@ -1875,7 +3870,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "earthquake-dead-letter"
+              "options": "fire-dead-letter"
             },
             "properties": [
               {
@@ -1890,7 +3885,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "find-earthquakes"
+              "options": "purge-fires"
             },
             "properties": [
               {
@@ -1898,36 +3893,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#d28e05"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "earthquakes-kml"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e24d8b"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "earthquake-network-link"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#0aac23"
                 }
               }
             ]
@@ -1950,30 +3915,30 @@
     {
       "type": "row",
       "title": "API and JVM",
-      "id": 25,
+      "id": 52,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 46
+        "y": 97
       },
       "panels": []
     },
     {
       "type": "timeseries",
       "title": "API requests (per minute)",
-      "id": 26,
+      "id": 53,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Requests to the REST API, by endpoint and HTTP status",
+      "description": "Requests to the REST API and the KML endpoints, by endpoint and HTTP status",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 47
+        "y": 98
       },
       "targets": [
         {
@@ -2021,7 +3986,7 @@
     {
       "type": "timeseries",
       "title": "JVM heap used",
-      "id": 27,
+      "id": 54,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2031,7 +3996,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 47
+        "y": 98
       },
       "targets": [
         {

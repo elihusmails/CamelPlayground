@@ -16,6 +16,30 @@ public final class Fixtures {
     /** Three real events from the USGS past-day feed: M 5.7 Indonesia, M 3.0 Puerto Rico, M 1.1 California. */
     public static final String EARTHQUAKES_FEED = "fixtures/earthquakes-day.geojson";
 
+    /** A real answer from wheretheiss.at: the ISS over the South Atlantic at 2026-12-19T22:54:05Z. */
+    public static final String ISS_NOW = "fixtures/iss-now.json";
+
+    /**
+     * Three real NWS alerts: a Flood Warning in Florida with its own polygon, a Winter
+     * Storm Warning for two Washington forecast zones (WAZ035, WAZ036) and a High Surf
+     * Advisory for two Oregon ones (ORZ021, ORZ022), neither with a polygon.
+     */
+    public static final String WEATHER_ALERTS = "fixtures/weather-alerts.geojson";
+
+    /**
+     * Five real MODIS detections from NASA FIRMS, from 2026-12-18; the third, in
+     * Western Australia, was the most intense of the day at 1,087.6 MW.
+     */
+    public static final String FIRES_MODIS = "fixtures/fires-modis.csv";
+
+    /** Two real VIIRS detections, from NOAA-20. */
+    public static final String FIRES_VIIRS = "fixtures/fires-viirs.csv";
+
+    /** The NWS's answer for a forecast zone, such as "WAZ035": its name and outline. */
+    public static String weatherZone(String zone) {
+        return read("fixtures/weather-zone-" + zone + ".json");
+    }
+
     /** The site's first URL, as scraper.url has it. */
     public static final String SITE_URL = "https://quotes.toscrape.com/";
     public static final String PAGE_2_URL = SITE_URL + "page/2/";

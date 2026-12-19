@@ -6,10 +6,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.stream.Stream;
 
 import com.elihusmails.camelplayground.earthquakes.EarthquakesConfiguration;
+import com.elihusmails.camelplayground.fires.FiresConfiguration;
+import com.elihusmails.camelplayground.iss.IssConfiguration;
 import com.elihusmails.camelplayground.quotes.QuotesConfiguration;
+import com.elihusmails.camelplayground.weather.WeatherAlertsConfiguration;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.test.spring.junit6.CamelSpringBootTest;
@@ -69,8 +73,9 @@ class ObservabilityTest {
     @Test
     void everyCounterExistsFromStartup() throws Exception {
         // So Prometheus sees each one at 0 before its first increment
-        for (String counter : Stream.concat(QuotesConfiguration.COUNTERS.stream(),
-                EarthquakesConfiguration.COUNTERS.stream()).toList()) {
+        for (String counter : Stream.of(QuotesConfiguration.COUNTERS, EarthquakesConfiguration.COUNTERS,
+                IssConfiguration.COUNTERS, WeatherAlertsConfiguration.COUNTERS, FiresConfiguration.COUNTERS)
+                .flatMap(List::stream).toList()) {
             assertThat(get("/actuator/metrics/" + counter).statusCode()).as(counter).isEqualTo(200);
         }
     }
@@ -91,7 +96,12 @@ class ObservabilityTest {
         assertThat(routes.valueStream().map(route -> route.get("id").asString()))
             .contains("scrape-quotes", "persist-quote", "quote-dead-letter", "find-quotes", "get-quote",
                 "earthquake-feed", "persist-earthquake", "earthquake-dead-letter", "find-earthquakes",
-                "earthquakes-kml", "earthquake-network-link", "rest-openapi")
+                "earthquakes-kml", "earthquake-network-link",
+                "iss-position", "iss-track", "iss-json", "iss-kml", "iss-network-link",
+                "weather-alert-feed", "weather-alert-zones", "persist-weather-alert", "weather-alert-dead-letter",
+                "find-weather-alerts", "weather-alerts-kml", "weather-alert-network-link",
+                "fire-feed", "persist-fire", "purge-fires", "fire-dead-letter", "find-fires", "fires-kml",
+                "fire-network-link", "all-network-links", "rest-openapi")
             .noneMatch(id -> id.startsWith("route")); // no generated ids left
     }
 

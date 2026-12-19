@@ -1,11 +1,11 @@
 package com.elihusmails.camelplayground.earthquakes;
 
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+
+import com.elihusmails.camelplayground.db.SqlValues;
 
 /**
  * One earthquake (or other seismic event) from the USGS feed, one version of it:
@@ -47,8 +47,8 @@ public record Earthquake(String id, Double magnitude, String magnitudeType, Stri
         row.put("magnitude", magnitude);
         row.put("magnitudeType", magnitudeType);
         row.put("place", place);
-        row.put("occurredAt", toOffsetDateTime(time));
-        row.put("updatedAt", toOffsetDateTime(updated));
+        row.put("occurredAt", SqlValues.timestamp(time));
+        row.put("updatedAt", SqlValues.timestamp(updated));
         row.put("longitude", longitude);
         row.put("latitude", latitude);
         row.put("depthKm", depthKm);
@@ -64,14 +64,14 @@ public record Earthquake(String id, Double magnitude, String magnitudeType, Stri
     public static Earthquake fromRow(Map<String, Object> row) {
         return new Earthquake(
             (String) row.get("id"),
-            toDouble(row.get("magnitude")),
+            SqlValues.number(row.get("magnitude")),
             (String) row.get("magnitude_type"),
             (String) row.get("place"),
-            toInstant(row.get("occurred_at")),
-            toInstant(row.get("updated_at")),
-            toDouble(row.get("longitude")),
-            toDouble(row.get("latitude")),
-            toDouble(row.get("depth_km")),
+            SqlValues.instant(row.get("occurred_at")),
+            SqlValues.instant(row.get("updated_at")),
+            SqlValues.number(row.get("longitude")),
+            SqlValues.number(row.get("latitude")),
+            SqlValues.number(row.get("depth_km")),
             (String) row.get("status"),
             (String) row.get("event_type"),
             (String) row.get("url"),
@@ -79,26 +79,7 @@ public record Earthquake(String id, Double magnitude, String magnitudeType, Stri
             Boolean.TRUE.equals(row.get("tsunami")));
     }
 
-    public static java.util.List<Earthquake> fromRows(java.util.List<Map<String, Object>> rows) {
+    public static List<Earthquake> fromRows(List<Map<String, Object>> rows) {
         return rows.stream().map(Earthquake::fromRow).toList();
-    }
-
-    private static OffsetDateTime toOffsetDateTime(Instant instant) {
-        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private static Double toDouble(Object value) {
-        return value == null ? null : ((Number) value).doubleValue();
-    }
-
-    /** Postgres returns a TIMESTAMP WITH TIME ZONE as a Timestamp, H2 as an OffsetDateTime. */
-    private static Instant toInstant(Object value) {
-        return switch (value) {
-            case null -> null;
-            case Timestamp timestamp -> timestamp.toInstant();
-            case OffsetDateTime dateTime -> dateTime.toInstant();
-            case Instant instant -> instant;
-            default -> throw new IllegalStateException("Unexpected timestamp value: " + value.getClass());
-        };
     }
 }
