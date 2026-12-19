@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.elihusmails.camelplayground.routes.PersistQuoteRoute;
 import com.elihusmails.camelplayground.routes.ScrapeQuotesRoute;
@@ -29,7 +30,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /**
  * End to end against a real Kafka broker and a real Postgres, both started in
  * Docker by Testcontainers. Only the timer and the website are faked; parsing,
- * JSON over Kafka, the consumer route, camel-sql and schema.sql all run for real.
+ * JSON over Kafka, the consumer route, camel-sql, the idempotent repository and
+ * schema.sql all run for real.
  * Runs in the failsafe phase of `mvn verify` (class name ends in IT).
  */
 @CamelSpringBootTest
@@ -70,25 +72,29 @@ class QuotesStreamingIT {
     @Test
     void scrapedQuotesFlowThroughKafkaAndAreSavedOnceEach() throws Exception {
         String html = Fixtures.read(Fixtures.QUOTES_PAGE);
+        AtomicInteger published = new AtomicInteger();
         AdviceWith.adviceWith(camelContext, ScrapeQuotesRoute.ROUTE_ID, route -> {
             route.replaceFromWith("direct:scrape");
             route.weaveById("fetch-page").replace().setBody(route.constant(html));
+            route.weaveById("publish-quote").before().process(exchange -> published.incrementAndGet());
         });
 
-        // The consumer is asynchronous, so wait until it has handled all
-        // 6 messages (3 quotes x 2 scrapes) before looking at the table.
+        // The consumer is asynchronous, so wait until it has handled all 3 messages
+        // before looking at the table.
         NotifyBuilder consumed = new NotifyBuilder(camelContext)
-            .fromRoute(PersistQuoteRoute.ROUTE_ID).whenDone(6).create();
+            .fromRoute(PersistQuoteRoute.ROUTE_ID).whenDone(3).create();
 
         camelContext.start();
         camelContext.getRouteController().startRoute(ScrapeQuotesRoute.ROUTE_ID);
 
-        // Scrape the same page twice: the second run must not add duplicates
+        // Scrape the same page twice: the idempotent consumer in the scrape route
+        // must publish each quote only once
         producer.sendBody("direct:scrape", null);
         producer.sendBody("direct:scrape", null);
+        assertThat(published).as("quotes published to Kafka").hasValue(3);
 
         assertThat(consumed.matches(60, TimeUnit.SECONDS))
-            .as("all 6 messages consumed from Kafka").isTrue();
+            .as("all 3 messages consumed from Kafka").isTrue();
 
         List<Map<String, Object>> rows =
             jdbc.queryForList("SELECT author, tags FROM quotes ORDER BY author");
@@ -99,5 +105,9 @@ class QuotesStreamingIT {
         assertThat(jdbc.queryForObject(
             "SELECT text FROM quotes WHERE author = 'Steve Martin'", String.class))
             .isEqualTo("A day without sunshine is like, you know, night.");
+        // The repository in Postgres remembers all three for the next scrape, and restarts
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM CAMEL_MESSAGEPROCESSED WHERE processorName = 'published-quotes'",
+            Integer.class)).isEqualTo(3);
     }
 }

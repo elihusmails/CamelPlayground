@@ -1,5 +1,9 @@
 package com.elihusmails.camelplayground.quotes;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 
@@ -47,6 +51,22 @@ public class Quote {
     @JsonIgnore
     public String getTagsCsv() {
         return String.join(",", tags);
+    }
+
+    /**
+     * A SHA-256 of the author and text, in hex: identifies the quote for the scrape
+     * route's idempotent consumer. Hashed because the repository's id column holds
+     * at most 100 characters, and some quotes are longer than that.
+     */
+    @JsonIgnore
+    public String getFingerprint() {
+        try {
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            byte[] hash = sha256.digest((author + "\n" + text).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every JVM has SHA-256", e);
+        }
     }
 
     @Override
