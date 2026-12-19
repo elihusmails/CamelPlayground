@@ -20,9 +20,14 @@ import org.springframework.stereotype.Component;
  * </ul>
  * The REST DSL only declares the endpoints; each one hands off to a direct: route
  * that does the work, so those routes can be tested and reused on their own.
+ * Camel inlines each direct: route into its endpoint, so find-quotes and get-quote
+ * are the routes that serve the requests (and that metrics and health name).
  * Requests are served by the platform-http component, which on Spring Boot runs
  * on Spring MVC's embedded server ({@code server.port}, 8080 by default).
  * Binding mode json turns the routes' Java results into JSON responses.
+ *
+ * The same declarations describe the API: {@code /api/openapi.json} is an OpenAPI 3
+ * document generated from them, and {@code /api-docs.html} shows it in Swagger UI.
  */
 @Component
 public class QuotesRestRoute extends RouteBuilder {
@@ -54,6 +59,14 @@ public class QuotesRestRoute extends RouteBuilder {
     public void configure() {
         restConfiguration()
             .component("platform-http")
+            // camel-openapi-java describes the rest() endpoints below as OpenAPI 3,
+            // here; static/api-docs.html shows it in Swagger UI
+            .apiContextPath("/api/openapi.json")
+            // Name the route that serves the document, rather than leave it "route1"
+            .apiContextRouteId("rest-openapi")
+            .apiProperty("api.title", "CamelPlayground quotes")
+            .apiProperty("api.description", "Quotes scraped from quotes.toscrape.com")
+            .apiProperty("api.version", "1")
             .bindingMode(RestBindingMode.json)
             // By default binding leaves bodies of 4xx/5xx responses alone; make the
             // {"error": ...} maps below JSON too
@@ -77,11 +90,17 @@ public class QuotesRestRoute extends RouteBuilder {
                     .defaultValue(String.valueOf(DEFAULT_LIMIT))
                     .description("At most this many, 1 to " + MAXIMUM_LIMIT).endParam()
                 .outType(StoredQuote[].class)
+                .responseMessage("200", "The quotes, possibly none")
+                .responseMessage("400", "A bad parameter, such as a limit out of range")
                 .to("direct:" + FIND_ROUTE_ID)
             .get("/{id}")
                 .description("One saved quote")
-                .param().name("id").type(RestParamType.path).endParam()
+                .param().name("id").type(RestParamType.path).dataType("integer")
+                    .description("The quote's id").endParam()
                 .outType(StoredQuote.class)
+                .responseMessage("200", "The quote")
+                .responseMessage("400", "An id that is not a number")
+                .responseMessage("404", "No quote with that id")
                 .to("direct:" + GET_ROUTE_ID);
 
         from("direct:" + FIND_ROUTE_ID)
