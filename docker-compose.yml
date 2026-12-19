@@ -68,9 +68,10 @@ services:
       # Spring maps these onto spring.datasource.url and camel.component.kafka.brokers
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/camelplayground
       CAMEL_COMPONENT_KAFKA_BROKERS: kafka:29092
-      # Wait 20 s before the first scrape, so Prometheus (every 15 s) sees the
+      # Wait 20 s before the first scrape and feed fetch, so Prometheus (every 15 s) sees the
       # counters at 0 before they first go up; otherwise Grafana misses that rise
       SCRAPER_DELAY: "20000"
+      EARTHQUAKES_DELAY: "20000"
 
   prometheus:
     image: prom/prometheus:v3.17.0

@@ -75,3 +75,21 @@ quotes:
     # First delay before retrying a failed save (ms); doubles each time while the
     # database is unavailable
     delay: 1000
+
+earthquakes:
+  # USGS GeoJSON summary feed: every earthquake in the past day, regenerated every
+  # minute. Others: https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
+  feed-url: https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson
+  # How often to fetch it, and how long to wait before the first fetch (ms)
+  period: 60000
+  delay: 5000
+  enabled: true
+  # Kafka topic between the feed route and the persist route, keyed by event id
+  topic: earthquakes
+  publish-uri: kafka:${earthquakes.topic}
+  # Same commit settings as quotes.consume-uri, with a consumer group of its own
+  consume-uri: >-
+    kafka:${earthquakes.topic}?groupId=camel-playground-earthquakes&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true
+  dlq-uri: kafka:${earthquakes.topic}.dlq
+  retry:
+    delay: 1000

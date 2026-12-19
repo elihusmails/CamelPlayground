@@ -1,0 +1,34 @@
+<#ftl output_format="XML">
+<?xml version="1.0" encoding="UTF-8"?>
+<#-- The earthquakes in view, as KML for Google Earth. The model comes from
+     KmlDocument.of; output_format="XML" escapes every ${...} for XML. -->
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>USGS earthquakes</name>
+    <description>${body.description}</description>
+<#list body.bands as band>
+    <Style id="${band.styleId}">
+      <IconStyle>
+        <color>${band.color}</color>
+        <scale>${band.scale}</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/shaded_dot.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><scale>${band.labelScale}</scale></LabelStyle>
+    </Style>
+</#list>
+<#list body.bands as band>
+    <Folder>
+      <name>${band.name}</name>
+  <#list band.placemarks as p>
+      <Placemark>
+        <name>${p.name}</name>
+        <description>${p.description}</description>
+        <TimeStamp><when>${p.when}</when></TimeStamp>
+        <styleUrl>#${band.styleId}</styleUrl>
+        <Point><coordinates>${p.coordinates}</coordinates></Point>
+      </Placemark>
+  </#list>
+    </Folder>
+</#list>
+  </Document>
+</kml>
