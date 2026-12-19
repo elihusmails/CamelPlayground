@@ -1,0 +1,3 @@
+# Keep Maven Wrapper scripts runnable on their target platforms
+/mvnw text eol=lf
+*.cmd text eol=crlf

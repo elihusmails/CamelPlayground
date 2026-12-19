@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: mvn verify
+    name: ./mvnw verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -28,7 +28,7 @@ jobs:
           cache: maven
 
       - name: Build and test
-        run: mvn -B --no-transfer-progress verify
+        run: ./mvnw -B --no-transfer-progress verify
 
       - name: Upload test reports
         if: failure()

@@ -24,9 +24,11 @@ The two routes only share the topic, so either side can be stopped, restarted or
 ## Build and run
 
 ```bash
-mvn test              # unit tests only (no Docker needed)
-mvn verify            # unit tests + integration tests (needs Docker for Testcontainers)
+./mvnw test            # unit tests only (no Docker needed)
+./mvnw verify          # unit tests + integration tests (needs Docker for Testcontainers)
 ```
+
+`./mvnw` (`mvnw.cmd` on Windows) is the Maven Wrapper: it downloads the Maven version pinned in `.mvn/wrapper/maven-wrapper.properties` on first use, so no local Maven install is needed.
 
 ### Everything in Docker
 
@@ -39,7 +41,7 @@ docker compose down -v      # stop and delete the data volume
 
 ```bash
 docker compose up -d postgres kafka
-mvn spring-boot:run   # logs a heartbeat every 5 s and scrapes quotes every 60 s
+./mvnw spring-boot:run # logs a heartbeat every 5 s and scrapes quotes every 60 s
 ```
 
 Kafka is on `localhost:9092` and Postgres on `localhost:5432` either way.
@@ -77,4 +79,4 @@ Change the heartbeat interval with `--heartbeat.period=<millis>` or in `src/main
 
 ## CI
 
-GitHub Actions runs `mvn verify` (unit + integration tests), then a second job checks `docker-compose.yml` and builds the Docker image with a layer cache. The image is not pushed anywhere yet.
+GitHub Actions runs `./mvnw verify` (unit + integration tests), then a second job checks `docker-compose.yml` and builds the Docker image with a layer cache. The image is not pushed anywhere yet.
