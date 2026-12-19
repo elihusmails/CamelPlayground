@@ -67,6 +67,15 @@
             <groupId>org.apache.camel.springboot</groupId>
             <artifactId>camel-jackson3-starter</artifactId>
         </dependency>
+        <!-- REST DSL served by Spring MVC's embedded server (brings in spring-boot-starter-web) -->
+        <dependency>
+            <groupId>org.apache.camel.springboot</groupId>
+            <artifactId>camel-platform-http-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.camel.springboot</groupId>
+            <artifactId>camel-rest-starter</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>

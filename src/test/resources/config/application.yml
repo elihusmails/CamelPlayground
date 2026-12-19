@@ -3,7 +3,9 @@ spring:
   datasource:
     # In-memory H2 in Postgres mode so unit tests need no database server.
     # The integration test swaps this for a real Postgres via Testcontainers.
-    url: jdbc:h2:mem:camelplayground;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    # DATABASE_TO_LOWER gives lower-case column names, as Postgres does, so rows
+    # read by camel-sql have the same keys on both.
+    url: jdbc:h2:mem:camelplayground;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
     username: sa
     password: ""
 
