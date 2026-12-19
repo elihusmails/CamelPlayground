@@ -1,14 +1,22 @@
 # CamelPlayground
 
-A learning playground for [Apache Camel](https://camel.apache.org/) on Spring Boot. Two pipelines run side by side, each with Kafka between fetching and saving: quotes scraped from https://quotes.toscrape.com/, and earthquakes from the [USGS feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), which are also served to Google Earth as a live KML layer.
+A learning playground for [Apache Camel](https://camel.apache.org/) and [Kafka](https://kafka.apache.org/) on Spring Boot. Five pipelines run side by side, each with Kafka between fetching and saving:
+
+- quotes scraped from https://quotes.toscrape.com/
+- earthquakes from the [USGS feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
+- active weather alerts from the [National Weather Service](https://www.weather.gov/documentation/services-web-api)
+- active fires from [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
+- the position of the International Space Station, from [wheretheiss.at](https://wheretheiss.at/)
+
+The last four are also served to Google Earth as live KML layers. Each one uses Kafka differently, so between them they show most of what Kafka does: see [Learning Kafka here](#learning-kafka-here).
 
 ## Stack
 
 - Java 25
 - Spring Boot 4.2
 - Camel Spring Boot 4.24
-- Jsoup for HTML parsing, Jackson for the USGS GeoJSON, camel-sql + Postgres for storage
-- Kafka (camel-kafka, JSON via camel-jackson3) between scraping and saving
+- Jsoup for HTML parsing, Jackson for the GeoJSON feeds, JTS for the weather alerts' areas, camel-sql + Postgres for storage
+- Kafka (camel-kafka, JSON via camel-jackson3) between fetching and saving, with topics declared by the app and Kafka UI to look inside
 - REST DSL on platform-http (Spring MVC's embedded server) for the API, camel-freemarker for its KML
 - camel-openapi-java and Swagger UI for the API's documentation
 - Spring Boot Actuator, camel-micrometer, Prometheus and Grafana for health and metrics
@@ -29,6 +37,21 @@ timer -> HTTP GET USGS feed -> parse GeoJSON -> split -> skip if this revision w
 Kafka "earthquakes" -> JSON -> Earthquake -> validate -> MERGE into Postgres     (PersistEarthquakeRoute)
                          \--- can never be saved ---> Kafka "earthquakes.dlq"     (DeadLetterRoute)
 GET /api/earthquakes(.kml) -> SELECT within a bounding box -> JSON, or KML       (EarthquakesRestRoute)
+
+timer -> HTTP GET NWS active alerts -> parse -> compare with saved alerts
+      -> new ones: area from their zones (fetched once, simplified) -> JSON -> Kafka "weather-alerts"
+      -> ended ones: tombstone (key, null value)  -> Kafka "weather-alerts"      (WeatherAlertFeedRoute)
+Kafka "weather-alerts" (compacted) -> MERGE, or DELETE on a tombstone           (PersistWeatherAlertRoute)
+GET /api/weather-alerts(.kml) -> areas overlapping the view -> JSON, or KML      (WeatherAlertsRestRoute)
+
+timer -> HTTP GET FIRMS 24-hour CSV -> parse -> keep the new detections
+      -> one exchange, a list of records -> Kafka "fires" (batched, zstd)         (FireFeedRoute)
+Kafka "fires" -> 3 consumers in parallel -> MERGE into Postgres                  (PersistFireRoute)
+GET /api/fires(.kml) -> SELECT within a bounding box -> JSON, or KML             (FiresRestRoute)
+
+timer (5 s) -> HTTP GET ISS position -> JSON -> Kafka "iss-positions" (kept 6 h) (IssPositionRoute)
+Kafka "iss-positions", from the beginning -> in-memory track, no database        (IssTrackRoute)
+GET /api/iss(.kml) -> the track -> JSON, or KML                                   (IssRestRoute)
 ```
 
 In each pipeline the two routes only share the topic, so either side can be stopped, restarted or scaled on its own.
@@ -65,17 +88,87 @@ Failures are handled as for quotes, with `earthquakes.dlq` as the dead-letter to
 
 ### Google Earth
 
-The app serves the saved earthquakes as KML, which Google Earth reads:
+The app serves each layer as KML, which Google Earth reads. The quickest way in is **http://localhost:8080/api/network-link.kml**, which holds a network link for every layer, each with its own refresh:
+
+| Layer | KML | Network link | Reloads |
+|---|---|---|---|
+| Earthquakes | `/api/earthquakes.kml` | `/api/earthquakes/network-link.kml` | every minute, and when the view stops |
+| Weather alerts | `/api/weather-alerts.kml` | `/api/weather-alerts/network-link.kml` | every minute, and when the view stops |
+| Fires | `/api/fires.kml` | `/api/fires/network-link.kml` | every 10 minutes, and when the view stops |
+| ISS | `/api/iss.kml` | `/api/iss/network-link.kml` | every 5 seconds |
+
+Every layer has one folder per band (of magnitude, severity, or fire radiative power), so the Places panel works as the legend and a band can be switched off. Every placemark has a time, so Google Earth's time slider can play the day back. Taking the earthquakes as the example:
 
 - `/api/earthquakes.kml` is the earthquakes themselves. Each has a placemark at its epicentre, sized and colored by magnitude, with the place, time, depth and a link to the USGS event page. The placemarks sit in one folder per magnitude band, so the Places panel works as the legend and a band can be switched off. Each placemark has a time, so Google Earth's time slider can play the day back.
 - `/api/earthquakes/network-link.kml` is a small file that tells Google Earth to keep loading the first one. It reloads every 60 seconds, and again a second after you stop moving the map, asking only for what is in view (Google Earth adds `bbox=west,south,east,north`).
 
 To use it, install [Google Earth Pro](https://www.google.com/earth/about/versions/) (the desktop app; the web version cannot load network links from `localhost`), start the app, then either:
 
-- open http://localhost:8080/api/earthquakes/network-link.kml in a browser and open the downloaded file with Google Earth Pro, or
+- open http://localhost:8080/api/network-link.kml (or one layer's link) in a browser and open the downloaded file with Google Earth Pro, or
 - in Google Earth Pro, choose **Add > Network Link** and paste the same URL.
 
-"USGS earthquakes (CamelPlayground)" appears under Temporary Places. To keep it, drag it into My Places. The link's filters can be set on the URL, and they carry over to every reload: for example `network-link.kml?minMagnitude=2.5&hours=12`. The network link points back at the host and port it was fetched from, so if you put the app behind a proxy, open the link through the proxy as well.
+"CamelPlayground" appears under Temporary Places. To keep it, drag it into My Places. The link's filters can be set on the URL, and they carry over to every reload: for example `network-link.kml?minMagnitude=2.5&hours=12`. The network link points back at the host and port it was fetched from, so if you put the app behind a proxy, open the link through the proxy as well.
+
+### Weather alerts
+
+Every minute the feed route fetches the NWS's [active alerts](https://api.weather.gov/alerts/active), about 700 watches, warnings and advisories, and compares them with the alerts saved in Postgres. An alert not saved yet is published to the `weather-alerts` topic, keyed by its id. A saved alert that is no longer active, because it expired or a newer one replaced it, is published as a **tombstone**: its key with a null value. The persist route MERGEs an alert, and deletes the row when its tombstone arrives. NWS alerts never change (an update is a new alert with a new id), so the id is all the identity needed.
+
+Only about one alert in thirty comes with a polygon. The rest name the forecast zones they cover, so before publishing, the feed route fetches the outline of each zone it has not seen (`WeatherZones`), simplifies it to about 500 m with JTS, keeps it in the `weather_zones` table, and merges an alert's zones into one area. Simplifying matters: one coastal zone is 4.5 MB of GeoJSON, more than Kafka's default 1 MB message limit, and simplified it is a few kilobytes. The first fetch after a fresh start fetches about 900 zones, which takes a few minutes; after that only new zones are fetched. A zone that fails to fetch is left out of the alert's area and tried again for the next alert that needs it.
+
+The message carries the whole alert, area included, so the consumer needs nothing else (event-carried state transfer). The NWS asks every client for a `User-Agent` with a way to reach whoever runs it: set `weather-alerts.user-agent` to your own contact.
+
+### Fires
+
+Every 15 minutes the feed route fetches NASA FIRMS's file of the past 24 hours' fire detections from the MODIS instruments, about 10,000 a day (each VIIRS file has ten times as many; see `fires.feed-url`). It keeps the detections not published before, and sends them to the `fires` topic as **one exchange whose body is a list of records**. Camel hands every record to the Kafka producer at once, and the producer batches and compresses them, rather than waiting for the broker to acknowledge each before sending the next.
+
+Detections have no id, so one is made from the satellite, the time and the position. They are keyed by that id, which spreads them evenly over the topic's three partitions, and **three consumers** in one group (`consumersCount=3`) save them in parallel, one partition each. Nothing about fires needs ordering, so nothing is lost by spreading them out. The feed route remembers what it published in memory, not in Postgres (10,000 new keys a day would grow forever), so after a restart it publishes the whole file once more, and the MERGE ignores what is already saved. `FirePurgeRoute` deletes detections older than three days.
+
+### International Space Station
+
+Every 5 seconds the position route asks wheretheiss.at where the ISS is, and publishes the answer to `iss-positions`: one key, one partition, kept for 6 hours. There is **no database**. Each app instance reads the topic into an in-memory track (`IssTrack`, the last 95 minutes, about one orbit), and on every start reads it again from the oldest position the topic still has, so the track is rebuilt from Kafka. In Google Earth the ISS sits at its real height, about 420 km up, with a line down to the ground, its track in space and its ground track below.
+
+(open-notify.org, the other well-known ISS API, was about 60° of longitude off when this was written; wheretheiss.at matched a propagation of the ISS's published orbit to a tenth of a degree.)
+
+## Learning Kafka here
+
+If you know RabbitMQ, the biggest difference is that a Kafka topic is a **log**, not a queue. Consuming a message does not remove it: every consumer keeps its own position (its **offset**) in the log, and messages stay until the topic's retention or compaction removes them. Most of what follows comes from that. Here is where the project uses each idea:
+
+| Kafka idea | Where it is used | Compared with RabbitMQ |
+|---|---|---|
+| **Topics are declared**, with partitions and settings | `KafkaTopicDeclarer` creates or updates every topic in `kafka-topics` (`application.yml`) before any route starts. Compose turns off the broker's auto-creation | Like declaring queues and exchanges on startup |
+| **Partitions** and **keys** | Each message's key picks its partition (a hash of the key), so one key's messages stay in order. Quotes are keyed by author, earthquakes by event, alerts by alert | No equivalent; the nearest is a consistent-hash exchange in front of several queues |
+| **Consumer groups** share a topic's partitions | Each persist route is one group. The fires group runs 3 consumers on 3 partitions; a 4th would sit idle | Competing consumers on one queue, but the unit of sharing is a partition, not a message |
+| **A group per instance** for fan-out | `iss.consume-uri` ends its group id in a random UUID, so every app instance gets every position | A fanout exchange with an exclusive queue per consumer |
+| **Offsets** and **commits** | Persist routes commit an offset only after saving or dead-lettering (`AtLeastOnceRouteBuilder`), so a crash means a message is delivered again, never lost | Manual acks; but Kafka acknowledges a position, not one message |
+| **Replay** | `IssTrackRoute` uses `seekTo=BEGINNING` and commits nothing, so it reads the whole topic on every start | Not possible: an acked message is gone |
+| **Retention** | `iss-positions` keeps 6 hours (`retention.ms`), `fires` 3 days. Kafka deletes whole segments, so `segment.ms` is set below the retention | Message TTL, but here nothing is "consumed away" first |
+| **Compaction** and **tombstones** | `weather-alerts` has `cleanup.policy=compact`: Kafka keeps the latest message per key, and a tombstone (null value) eventually removes the key. The topic *is* the set of active alerts | No equivalent; the nearest is a last-value cache |
+| **Batching** and **compression** | `FireFeedRoute` sends a fetch's detections as one batch; `fires.publish-uri` sets `lingerMs`, `producerBatchSize` and `compressionCodec=zstd` | Publisher confirms in batches; no built-in compression |
+| **Idempotence** at the consumer | Every persist route's MERGE makes a repeated message harmless, as at-least-once delivery requires | The same: redeliveries happen there too |
+| **Dead-letter topics** | `*.dlq`, written by `DeadLetterRoute`, with headers saying why | Dead-letter exchanges, which the broker handles for you |
+
+### Things to try
+
+With `docker compose up --build` running, **Kafka UI** at **http://localhost:8081** shows every topic, its partitions and settings, the messages on it, and each consumer group's offsets and lag. Or use the command-line tools in the Kafka container:
+
+```bash
+K="docker compose exec kafka /opt/kafka/bin"
+# Each topic's partitions and settings, as the app declared them
+$K/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic weather-alerts
+# A group's position and lag on each partition: the fires' three consumers each have one
+$K/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group camel-playground-fires
+# Watch tombstones arrive: an ended alert prints its key and "null"
+$K/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic weather-alerts \
+  --property print.key=true --property key.separator=' => ' | cut -c1-120
+# Replay: stop the app, move the alerts group back to the start, start the app. It reads
+# the whole compacted topic again and the table ends up the same: only the active alerts
+docker compose stop app
+$K/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group camel-playground-weather-alerts \
+  --topic weather-alerts --reset-offsets --to-earliest --execute
+docker compose start app
+```
+
+To see a consumer group share its partitions, run a second instance of the app on your machine beside the one in compose (it uses compose's Kafka and Postgres on localhost): `./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8090`. In Kafka UI, each group's partitions are then split between two members, and moved back when you stop it (a **rebalance**). The ISS groups are the exception: each instance has its own, and reads every position.
 
 ## REST API
 
@@ -86,6 +179,13 @@ To use it, install [Google Earth Pro](https://www.google.com/earth/about/version
 | `GET /api/earthquakes` | Saved earthquakes, newest first. Optional `bbox` (`west,south,east,north` in degrees; west greater than east crosses the antimeridian), `minMagnitude`, `hours` (1–720, default 24) and `limit` (1–5000, default 500) |
 | `GET /api/earthquakes.kml` | The same, with the same parameters, as KML for Google Earth |
 | `GET /api/earthquakes/network-link.kml` | A Google Earth network link to the KML (see [Google Earth](#google-earth)); takes `minMagnitude`, `hours` and `limit` |
+| `GET /api/weather-alerts` | Active weather alerts, most severe first, each with its area as GeoJSON. Optional `bbox` (alerts whose area overlaps it), `minSeverity` (`Extreme`, `Severe`, `Moderate`, `Minor` or `Unknown`) and `limit` (1–5000, default 1000) |
+| `GET /api/weather-alerts.kml`, `/api/weather-alerts/network-link.kml` | The same as KML, and its network link |
+| `GET /api/fires` | Fire detections, most intense first. Optional `bbox`, `minFrp` (fire radiative power, MW), `hours` (1–72, default 24) and `limit` (1–20000, default 5000) |
+| `GET /api/fires.kml`, `/api/fires/network-link.kml` | The same as KML, and its network link |
+| `GET /api/iss` | The ISS's current position and its track over the last orbit, oldest first |
+| `GET /api/iss.kml`, `/api/iss/network-link.kml` | The same as KML, and its network link |
+| `GET /api/network-link.kml` | One network link for each layer |
 
 ```json
 {"id": 10, "text": "A day without sunshine is like, you know, night.", "author": "Steve Martin",
@@ -123,6 +223,10 @@ As well as Camel's own route metrics (`camel_exchanges_total{routeId=...}`, rout
 - `earthquakes.duplicates`: events skipped because the feed showed them again unchanged
 - `earthquakes.saved`: rows inserted or replaced by a newer revision
 - `earthquakes.dead.lettered`: messages sent to `earthquakes.dlq`
+- `weather.alerts.published`, `.ended`, `.saved`, `.deleted`, `.dead.lettered`: new alerts published, ended ones tombstoned, rows saved and deleted, dead letters
+- `weather.zones.fetched`, `weather.zones.failed`: zone outlines fetched, and fetches that failed
+- `fires.published`, `.duplicates`, `.batches`, `.saved`, `.purged`, `.dead.lettered`: detections published or skipped, batches sent, rows saved and purged, dead letters
+- `iss.positions.published`, `.tracked`, `.duplicates`, `iss.fetch.failures`: positions published, added to the track or already in it, and failed fetches
 
 All of them are registered at 0 when the app starts, so Prometheus sees each one before it first goes up.
 
@@ -131,17 +235,17 @@ All of them are registered at 0 when the app starts, so Prometheus sees each one
 `docker compose up` also starts Prometheus (**http://localhost:9090**), which scrapes `/actuator/prometheus` every 15 s, and Grafana (**http://localhost:3000**, no login needed to look; `admin`/`admin` to edit). Grafana opens on the CamelPlayground dashboard:
 
 - **Quotes**: tiles for quotes saved, published, skipped as duplicates, pages scraped and dead-lettered over the time range (dead letters turn red), then the quote flow and dead letters per minute
-- **Earthquakes**: the same for the earthquakes pipeline: saved, published (new or revised), unchanged and dead-lettered, then the flow per minute
-- **Camel routes**: exchanges, failed exchanges and mean time per exchange, for each route, in one row for quotes (with the heartbeat) and one for earthquakes
+- **Earthquakes**, **Weather alerts**, **Fires** and **International Space Station**: the same for each of those pipelines
+- **Camel routes**: exchanges, failed exchanges and mean time per exchange for each pipeline route, in three rows of at most seven routes (the REST routes show in "API requests")
 - **API and JVM**: API requests by endpoint and status, and heap in use
 
-The data source and dashboard are provisioned from `monitoring/grafana/`. Edits made in Grafana last until it restarts; to keep one, export the dashboard's JSON over `monitoring/grafana/dashboards/camel-playground.json`. In compose, the app waits 20 s before its first scrape and its first fetch of the earthquake feed (`SCRAPER_DELAY`, `EARTHQUAKES_DELAY`), so that Prometheus has seen the counters at 0 first.
+The data source and dashboard are provisioned from `monitoring/grafana/`. Edits made in Grafana last until it restarts; to keep one, export the dashboard's JSON over `monitoring/grafana/dashboards/camel-playground.json`. In compose, the app waits 20 s before its first scrape and its first fetch of each feed (`SCRAPER_DELAY`, `EARTHQUAKES_DELAY` and so on), so that Prometheus has seen the counters at 0 first.
 
 ## Prerequisites
 
 - **JDK 25** to build and test. The Maven Wrapper downloads Maven, but not a JDK.
 - **Docker** for the integration tests (Testcontainers), for `docker compose`, and to build the image.
-- Internet access for the app itself, which scrapes https://quotes.toscrape.com/ and fetches the USGS feed. The tests call neither.
+- Internet access for the app itself, which scrapes https://quotes.toscrape.com/ and fetches from earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov and api.wheretheiss.at. The tests call none of them.
 - **Google Earth Pro**, to see the earthquakes on the globe (optional).
 
 ## Build and test
@@ -162,15 +266,16 @@ docker build -t camel-playground .   # just the image (builds the jar inside; ne
 ### Everything in Docker
 
 ```bash
-docker compose up --build   # Postgres, Kafka, the app, Prometheus and Grafana; scrapes and fetches every 60 s
+docker compose up --build   # Postgres, Kafka, Kafka UI, the app, Prometheus and Grafana
 docker compose down         # stop and remove the containers (Kafka's topics go with them)
-docker compose down -v      # ...and delete the Postgres volume: saved quotes, earthquakes and the idempotent repositories
+docker compose down -v      # ...and delete the Postgres volume: everything saved, and the idempotent repositories
 ```
 
 | Service | From your machine |
 |---|---|
 | REST API, Swagger UI, actuator | http://localhost:8080 (`/api/quotes`, `/api/earthquakes`, `/api-docs.html`, `/actuator/health`) |
-| Google Earth network link | http://localhost:8080/api/earthquakes/network-link.kml |
+| Google Earth network links | http://localhost:8080/api/network-link.kml (every layer) |
+| Kafka UI | http://localhost:8081 |
 | Grafana | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | Postgres | `localhost:5432`, database `camelplayground`, user and password `camel` |
@@ -210,11 +315,17 @@ curl 'localhost:8080/api/earthquakes?bbox=125,25,150,48&minMagnitude=4.5&hours=1
 curl 'localhost:8080/api/earthquakes.kml?minMagnitude=4.5'
 docker compose exec postgres psql -U camel camelplayground \
   -c 'select magnitude, place, occurred_at from earthquakes order by magnitude desc nulls last limit 10'
+# The most severe weather alerts, the most intense fires, and the ISS now
+curl -s 'localhost:8080/api/weather-alerts?minSeverity=Severe&limit=3' | head -c 600; echo
+curl -s 'localhost:8080/api/fires?limit=3'
+curl -s localhost:8080/api/iss | head -c 300; echo
 ```
+
+See [Things to try](#things-to-try) for looking inside Kafka.
 
 ## Configuration
 
-Settings live in `src/main/resources/application.yml`. Any of them can be overridden without rebuilding, either as an environment variable or as a `--name=value` argument (for example `--scraper.period=10000`). An environment variable is the setting's name in upper case with `.` turned into `_`. Dashes differ: for this app's own settings (`scraper.*`, `quotes.*`, `earthquakes.*`, `heartbeat.*`) a `-` also becomes `_` (`scraper.max-pages` is `SCRAPER_MAX_PAGES`). For Spring's and Camel's settings the dash is dropped (`camel.health.exposure-level` is `CAMEL_HEALTH_EXPOSURELEVEL`). The table gives each name.
+Settings live in `src/main/resources/application.yml`. Any of them can be overridden without rebuilding, either as an environment variable or as a `--name=value` argument (for example `--scraper.period=10000`). An environment variable is the setting's name in upper case with `.` turned into `_`. Dashes differ: for this app's own settings (`scraper.*`, `quotes.*`, `earthquakes.*`, `weather-alerts.*`, `fires.*`, `iss.*`, `heartbeat.*`) a `-` also becomes `_` (`scraper.max-pages` is `SCRAPER_MAX_PAGES`). For Spring's and Camel's settings the dash is dropped (`camel.health.exposure-level` is `CAMEL_HEALTH_EXPOSURELEVEL`). The table gives each name.
 
 | Setting | Environment variable | Default | What it does |
 |---|---|---|---|
@@ -238,21 +349,37 @@ Settings live in `src/main/resources/application.yml`. Any of them can be overri
 | `earthquakes.topic` | `EARTHQUAKES_TOPIC` | `earthquakes` | The Kafka topic between the two routes; the dead-letter topic is this plus `.dlq` |
 | `earthquakes.publish-uri`, `earthquakes.consume-uri`, `earthquakes.dlq-uri` | `EARTHQUAKES_PUBLISH_URI`, ... | Kafka URIs built from `earthquakes.topic` | As for quotes, with a consumer group of its own |
 | `earthquakes.retry.delay` | `EARTHQUAKES_RETRY_DELAY` | `1000` | As `quotes.retry.delay` |
+| `weather-alerts.url` | `WEATHER_ALERTS_URL` | the NWS's active alerts | Any api.weather.gov alerts query, such as `.../alerts/active?area=WA` for one state |
+| `weather-alerts.user-agent` | `WEATHER_ALERTS_USER_AGENT` | `CamelPlayground (a learning project)` | Sent to the NWS, which asks for a way to reach you: put a site or email address in it |
+| `weather-alerts.period`, `.delay`, `.enabled` | `WEATHER_ALERTS_PERIOD`, ... | `60000`, `5000`, `true` | As for earthquakes |
+| `weather-alerts.zone-tolerance` | `WEATHER_ALERTS_ZONE_TOLERANCE` | `0.005` | How far, in degrees, a simplified zone outline may stray from the NWS's |
+| `weather-alerts.topic`, `.publish-uri`, `.consume-uri`, `.dlq-uri`, `.retry.delay` | `WEATHER_ALERTS_TOPIC`, ... | `weather-alerts`, ... | As for earthquakes; the topic is compacted |
+| `fires.feed-url` | `FIRES_FEED_URL` | FIRMS's MODIS 24-hour global file | Or a VIIRS file: ten times the detections, at 375 m instead of 1 km |
+| `fires.period`, `.delay`, `.enabled` | `FIRES_PERIOD`, ... | `900000`, `5000`, `true` | How often to fetch; FIRMS adds detections as satellites pass, a few times an hour |
+| `fires.keep-hours`, `.purge-period` | `FIRES_KEEP_HOURS`, ... | `72`, `3600000` | How long detections are kept, and how often older ones are deleted |
+| `fires.remembered` | `FIRES_REMEMBERED` | `250000` | Detections the feed route remembers as published |
+| `fires.topic`, `.publish-uri`, `.consume-uri`, `.dlq-uri`, `.retry.delay` | `FIRES_TOPIC`, ... | `fires`, ... | The publish URI holds the batching and compression settings, the consume URI `consumersCount=3` |
+| `iss.url`, `.period`, `.delay`, `.enabled` | `ISS_URL`, ... | wheretheiss.at, `5000`, `5000`, `true` | Where and how often to ask for the ISS's position; wheretheiss.at asks for no more than one request a second |
+| `iss.track-minutes` | `ISS_TRACK_MINUTES` | `95` | How much of the track to show: about one orbit |
+| `iss.topic`, `.publish-uri`, `.consume-uri` | `ISS_TOPIC`, ... | `iss-positions`, ... | The consume URI gives each instance a group of its own and reads from the beginning |
+| `kafka-topics.declare` | `KAFKA_TOPICS_DECLARE` | `true` | Create the topics, or bring their settings up to date, on startup |
+| `kafka-topics.replication-factor` | `KAFKA_TOPICS_REPLICATIONFACTOR` | `1` | Copies of each partition: 1 for compose's single broker, 3 on a real cluster |
+| `kafka-topics.topics` | (in `application.yml`) | every topic | Each topic's name, partitions and settings |
 | `heartbeat.period` | `HEARTBEAT_PERIOD` | `5000` | Milliseconds between heartbeat log lines |
 | `management.endpoints.web.exposure.include` | `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE` | `health,info,metrics,prometheus,camelroutes` | Which actuator endpoints are served |
 | `camel.health.exposure-level` | `CAMEL_HEALTH_EXPOSURELEVEL` | `full` | How much of each Camel health check `/actuator/health` shows |
 
-The unit tests override some of these (H2 instead of Postgres, `direct:` instead of Kafka, the scraper and feed off) in `src/test/resources/config/application.yml`.
+The unit tests override some of these (H2 instead of Postgres, `direct:` instead of Kafka, the scraper and feeds off, no topics declared) in `src/test/resources/config/application.yml`.
 
 ## Deploying
 
 So far the app only runs on your machine with `docker compose`. CI builds the image on every push but does not push it to a registry, and there are no deployment manifests. To run it somewhere else:
 
 - **Image:** build it with `docker build -t camel-playground .`, or push the one CI builds by adding a registry login and `push: true` to the `docker` job in `.github/workflows/ci.yml`. The image runs as a non-root user, listens on 8080 and sizes its heap from the container's memory limit (`-XX:MaxRAMPercentage=75`).
-- **Needs:** Postgres (any recent version: the tables are created on startup) and Kafka. Topics are created on first use if the broker allows it (`auto.create.topics.enable`); otherwise create `quotes`, `quotes.dlq`, `earthquakes` and `earthquakes.dlq` first. Outbound HTTPS to quotes.toscrape.com and earthquake.usgs.gov.
+- **Needs:** Postgres (any recent version: the tables are created on startup) and Kafka. The app declares its topics on startup, so its Kafka user needs permission to create topics and change their settings; otherwise create them first, as listed in `kafka-topics` in `application.yml`, and set `KAFKA_TOPICS_DECLARE=false`. Set `KAFKA_TOPICS_REPLICATIONFACTOR=3` on a cluster of three or more brokers. Outbound HTTPS to quotes.toscrape.com, earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov and api.wheretheiss.at.
 - **Set:** `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` and `CAMEL_COMPONENT_KAFKA_BROKERS`, at least.
 - **Health checks:** `/actuator/health/liveness` and `/actuator/health/readiness` for an orchestrator's probes; `/actuator/health` for the full picture.
-- **More than one instance:** every instance consumes from the same Kafka group, so they share the topic's partitions (3 in compose) and each quote is saved once. Every instance also scrapes the whole site. The shared idempotent repository still publishes each quote once (if two instances race on a quote, one adds its key and the other sees a duplicate), but to fetch the site only once, set `SCRAPER_ENABLED=false` on all but one. The same goes for the earthquake feed and `EARTHQUAKES_ENABLED`.
+- **More than one instance:** every instance consumes from the same Kafka group, so they share the topic's partitions (3, as declared) and each quote is saved once. Every instance also scrapes the whole site. The shared idempotent repository still publishes each quote once (if two instances race on a quote, one adds its key and the other sees a duplicate), but to fetch the site only once, set `SCRAPER_ENABLED=false` on all but one. The same goes for each feed (`EARTHQUAKES_ENABLED`, `WEATHER_ALERTS_ENABLED`, `FIRES_ENABLED`, `ISS_ENABLED`). The fires' repository is in memory, one per instance, so without that each instance would publish every detection (the MERGE would still save each once). The ISS track is the exception: every instance reads every position, as its consumer group is its own.
 - **Before it leaves your machine:** the passwords in `application.yml` and `docker-compose.yml` (Postgres `camel`/`camel`, Grafana `admin`/`admin`) are local defaults; replace them with secrets. The API and actuator have no authentication, and `/actuator/health` shows details of every check, so keep them off the public internet or put them behind a gateway.
 
 ## Layout
@@ -269,10 +396,17 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `routes/PersistEarthquakeRoute` – consumer: Kafka → `Earthquake` → `EarthquakeValidator` → `MERGE` into the `earthquakes` table, keeping the newest revision.
 - `routes/EarthquakesRestRoute` – the earthquakes API: JSON, KML (`templates/earthquakes.kml.ftlx`, from the model `earthquakes/KmlDocument` builds) and the network link (`templates/network-link.kml.ftlx`); `earthquakes/EarthquakeQuery` parses and checks the parameters.
 - `earthquakes/` – also `Earthquake` (the record, with its revision key and SQL parameters), `EarthquakesConfiguration` (the `publishedEarthquakes` repository and the counters) and `InvalidEarthquakeException`.
+- `kafka/KafkaTopicDeclarer`, `kafka/KafkaTopicsProperties` – declare the `kafka-topics` on startup with Kafka's Admin client.
+- `routes/WeatherAlertFeedRoute`, `routes/PersistWeatherAlertRoute`, `routes/WeatherAlertsRestRoute` – the weather alerts: fetch and compare, publish alerts and tombstones; MERGE or DELETE; the API. `weather/` has the record, the parser, `WeatherZones` (the zone outlines, kept in memory and Postgres), the query, the severity scale and the KML model.
+- `routes/FireFeedRoute`, `routes/PersistFireRoute`, `routes/FirePurgeRoute`, `routes/FiresRestRoute` – the fires: fetch and batch-publish; save with three consumers; delete old ones; the API. `fires/` has the record, the CSV parser, the in-memory `publishedFires` repository, the query and the KML model.
+- `routes/IssPositionRoute`, `routes/IssTrackRoute`, `routes/IssRestRoute` – the ISS: fetch and publish; replay into `iss/IssTrack`; the API and KML.
+- `routes/NetworkLinkRoute` – `/api/network-link.kml`, every layer's network link in one file.
+- `geo/` – shared by the map layers: `BoundingBox` and `QueryParameters` (parsing), `GeoJson` and `Areas` (areas with JTS), `Kml` and `NetworkLinks` (KML helpers and the network-link model). `db/SqlValues` converts timestamps and numbers for SQL.
+- `templates/*.kml.ftlx` – the FreeMarker templates of every KML document.
 - `routes/QuotesRestRoute` – REST DSL declarations, plus the `direct:` routes behind them that run the camel-sql queries; `quotes/StoredQuote` is a saved row as JSON.
 - `quotes/Quote`, `quotes/QuoteParser`, `quotes/QuoteNormalizer`, `quotes/InvalidQuoteException` – the POJO (with its fingerprint), the Jsoup parsing and the tidy-up and validation step; `schema.sql` creates the tables on startup.
 - `Dockerfile` – multi-stage: Maven builds the jar, then only the JRE and the layered jar go into the runtime image (runs as a non-root user).
-- `docker-compose.yml` – Postgres, single-node Kafka (KRaft, no ZooKeeper), the app, Prometheus and Grafana, with health checks so the app waits for Postgres and Kafka.
+- `docker-compose.yml` – Postgres, single-node Kafka (KRaft, no ZooKeeper, no topic auto-creation), Kafka UI, the app, Prometheus and Grafana, with health checks so the app waits for Postgres and Kafka.
 - `QuoteParserTest`, `QuoteNormalizerTest` – plain JUnit tests; the parser runs against a saved page in `src/test/resources/fixtures`.
 - `EarthquakeFeedParserTest`, `EarthquakeValidatorTest`, `EarthquakeQueryTest` – plain JUnit tests; the parser reads three real events saved from the USGS feed.
 - `EarthquakeFeedRouteTest`, `PersistEarthquakeRouteTest` – the earthquake routes on their own: an unchanged event skipped, a revision published again, the `MERGE` (on H2) keeping the newest revision, and bad messages dead-lettered.
@@ -282,6 +416,10 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `static/api-docs.html` – the Swagger UI page.
 - `monitoring/` – Prometheus's scrape config, and Grafana's provisioned data source and dashboard.
 - `QuotesStreamingIT` – Testcontainers starts a real Kafka and Postgres; runs the whole scrape → Kafka → save flow twice, waits for the consumer with a `NotifyBuilder`, checks each quote is published and saved once, then checks the counters and calls the REST API against Postgres.
+- `IssPositionParserTest`, `IssTrackTest`, `WeatherAlertParserTest`, `AreasTest`, `FireFeedParserTest` – plain JUnit tests of the new parsers, the track, and the geometry (on two real, adjacent NWS zones).
+- `IssRoutesTest`, `WeatherAlertRoutesTest`, `FireRoutesTest` – each pipeline's routes together, the outside service faked: the track served over HTTP; zones fetched once and kept across a restart, a tombstone deleting an ended alert; a fetch published as one batch of records, then only the new ones, and old detections purged.
+- `WeatherAlertsRestRouteTest`, `FiresRestRouteTest`, `NetworkLinkRouteTest` – the endpoints over HTTP; the last follows every layer's link to its KML.
+- `GeoFeedsStreamingIT` – on real Kafka and Postgres: the topics as declared (compaction, retention, partitions), a tombstone through the compacted topic, a batch of fires spread over partitions and saved by three consumers, and the ISS track rebuilt by replaying its topic.
 - `EarthquakesStreamingIT` – on real Kafka and Postgres: the saved feed through both earthquake routes, a revision replacing a saved event while a late, older copy changes nothing, then the counters and bounding-box queries for JSON and KML.
 - `QuotesRedeliveryIT` – on real Kafka and Postgres: a simulated database outage is retried until the quote is saved, while a non-JSON message and a quote Postgres rejects end up on the DLQ topic, without blocking the messages behind them.
 
