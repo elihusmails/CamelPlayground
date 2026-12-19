@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: camel-playground
+
+camel:
+  main:
+    name: camel-playground
+    # Keep the JVM alive so the timer keeps firing when run with spring-boot:run
+    run-controller: true
+
+heartbeat:
+  period: 5000
