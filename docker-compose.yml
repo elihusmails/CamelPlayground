@@ -60,7 +60,7 @@ services:
     build: .
     image: camel-playground:local
     ports:
-      - "8080:8080" # REST API: http://localhost:8080/api/quotes
+      - "8080:8080" # REST API and Google Earth links: http://localhost:8080/api/network-link.kml
     depends_on:
       postgres:
         condition: service_healthy
@@ -74,6 +74,12 @@ services:
       # counters at 0 before they first go up; otherwise Grafana misses that rise
       SCRAPER_DELAY: "20000"
       EARTHQUAKES_DELAY: "20000"
+      ISS_DELAY: "20000"
+      WEATHER_ALERTS_DELAY: "20000"
+      FIRES_DELAY: "20000"
+      # The NWS asks for a User-Agent with a way to reach whoever runs the client;
+      # set your own contact here
+      # WEATHER_ALERTS_USER_AGENT: "CamelPlayground (you@example.com)"
 
   kafka-ui:
     # A web UI for Kafka: topics, their partitions and settings, the messages on

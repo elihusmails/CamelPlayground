@@ -17,4 +17,15 @@ public class DeadLetterRoutes {
         return new DeadLetterRoute(DeadLetterRoute.EARTHQUAKES, "{{earthquakes.dlq-uri}}",
             "earthquakes.dead.lettered");
     }
+
+    @Bean
+    public DeadLetterRoute weatherAlertDeadLetters() {
+        return new DeadLetterRoute(DeadLetterRoute.WEATHER_ALERTS, "{{weather-alerts.dlq-uri}}",
+            "weather.alerts.dead.lettered");
+    }
+
+    @Bean
+    public DeadLetterRoute fireDeadLetters() {
+        return new DeadLetterRoute(DeadLetterRoute.FIRES, "{{fires.dlq-uri}}", "fires.dead.lettered");
+    }
 }

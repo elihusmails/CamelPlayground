@@ -21,6 +21,10 @@ public class DeadLetterRoute extends RouteBuilder {
     public static final String QUOTES = "quote-dead-letter";
     /** Route id of the earthquakes pipeline's dead-letter route. */
     public static final String EARTHQUAKES = "earthquake-dead-letter";
+    /** Route id of the weather alerts pipeline's dead-letter route. */
+    public static final String WEATHER_ALERTS = "weather-alert-dead-letter";
+    /** Route id of the fires pipeline's dead-letter route. */
+    public static final String FIRES = "fire-dead-letter";
 
     /** Kafka header on a dead letter: the exception class and message. */
     public static final String ERROR_HEADER = "dlqError";

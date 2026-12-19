@@ -35,6 +35,32 @@ earthquakes:
   retry:
     delay: 10
 
+iss:
+  # No real service, no Kafka: positions go straight from the feed route to the track
+  enabled: false
+  publish-uri: direct:iss-positions
+  consume-uri: direct:iss-positions
+
+weather-alerts:
+  # Like earthquakes: no real NWS, no Kafka, dead letters to a mock, quick retries
+  enabled: false
+  publish-uri: direct:weather-alerts
+  consume-uri: direct:weather-alerts
+  dlq-uri: mock:weather-alert-dead-letter
+  retry:
+    delay: 10
+
+fires:
+  # No real FIRMS, no Kafka. The feed route sends a list of records in one exchange,
+  # so its tests check that on a mock; the persist route consumes single records.
+  enabled: false
+  purge-enabled: false
+  publish-uri: mock:publish-fires
+  consume-uri: direct:fires
+  dlq-uri: mock:fire-dead-letter
+  retry:
+    delay: 10
+
 kafka-topics:
   # Unit tests have no Kafka; the ITs turn this back on
   declare: false
