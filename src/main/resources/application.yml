@@ -40,4 +40,8 @@ quotes:
   # ...and the persist route consumes from here. A fixed group id means a
   # restarted app carries on from its last committed offset; "earliest" means
   # a brand new group starts from the beginning of the topic.
-  consume-uri: kafka:${quotes.topic}?groupId=camel-playground&autoOffsetReset=earliest
+  # Offsets are committed by PersistQuoteRoute only after a quote is saved
+  # (auto-commit off, manual commit allowed), and breakOnFirstError makes the
+  # consumer go back to a message whose insert failed instead of skipping it.
+  consume-uri: >-
+    kafka:${quotes.topic}?groupId=camel-playground&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true

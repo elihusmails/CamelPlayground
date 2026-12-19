@@ -37,7 +37,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "scraper.period=33333",
     // Undo the unit-test direct: endpoints so messages really go through Kafka
     "quotes.publish-uri=kafka:${quotes.topic}",
-    "quotes.consume-uri=kafka:${quotes.topic}?groupId=it&autoOffsetReset=earliest",
+    // Same commit settings as application.yml, with a group id of its own
+    "quotes.consume-uri=kafka:${quotes.topic}?groupId=it&autoOffsetReset=earliest"
+        + "&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true",
 })
 @UseAdviceWith
 @Testcontainers
