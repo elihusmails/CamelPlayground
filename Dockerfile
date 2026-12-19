@@ -4,14 +4,16 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
-# Download dependencies in their own layer, so editing code doesn't re-download
-# them. The cache mount keeps ~/.m2 between builds on the same machine.
+# Download dependencies into their own layer, so editing code doesn't
+# re-download them. This is a normal layer (not a RUN --mount=type=cache)
+# on purpose: CI's layer cache saves layers but not cache mounts, so with a
+# mount a cached go-offline layer left ~/.m2 empty for the next step.
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
+RUN mvn -B -q dependency:go-offline
 
 COPY src ./src
 # Tests run in CI's `mvn verify` step, not in the image build
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+RUN mvn -B -q package -DskipTests
 
 # Split the fat jar into layers (dependencies rarely change, our classes often),
 # so rebuilt images reuse the big dependency layer.
