@@ -12,6 +12,9 @@ spring:
 scraper:
   # Never hit the real site from tests; route tests start the route themselves.
   enabled: false
+  page-delay: 0
+  # Low, so the test of the page limit stays short
+  max-pages: 4
 
 quotes:
   # Unit tests replace Kafka with an in-memory direct: endpoint, so the scrape

@@ -49,6 +49,10 @@ scraper:
   # How often to scrape, and how long to wait before the first run (ms)
   period: 60000
   delay: 1000
+  # Each run follows the Next links from url, up to this many pages, pausing
+  # page-delay ms between them
+  max-pages: 20
+  page-delay: 250
   enabled: true
 
 quotes:

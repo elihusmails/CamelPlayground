@@ -85,18 +85,19 @@ class QuotesStreamingIT {
 
     @Test
     void scrapedQuotesFlowThroughKafkaAndAreSavedOnceEach() throws Exception {
-        String html = Fixtures.read(Fixtures.QUOTES_PAGE);
         AtomicInteger published = new AtomicInteger();
         AdviceWith.adviceWith(camelContext, ScrapeQuotesRoute.ROUTE_ID, route -> {
             route.replaceFromWith("direct:scrape");
-            route.weaveById("fetch-page").replace().setBody(route.constant(html));
+            // The saved two-page site: 3 quotes on page 1, 2 on page 2
+            route.weaveById("fetch-page").replace().process(exchange -> exchange.getMessage().setBody(
+                Fixtures.pageAt(exchange.getVariable(ScrapeQuotesRoute.PAGE, String.class))));
             route.weaveById("publish-quote").before().process(exchange -> published.incrementAndGet());
         });
 
-        // The consumer is asynchronous, so wait until it has handled all 3 messages
+        // The consumer is asynchronous, so wait until it has handled all 5 messages
         // before looking at the table.
         NotifyBuilder consumed = new NotifyBuilder(camelContext)
-            .fromRoute(PersistQuoteRoute.ROUTE_ID).whenDone(3).create();
+            .fromRoute(PersistQuoteRoute.ROUTE_ID).whenDone(5).create();
 
         camelContext.start();
         camelContext.getRouteController().startRoute(ScrapeQuotesRoute.ROUTE_ID);
@@ -105,14 +106,14 @@ class QuotesStreamingIT {
         // must publish each quote only once
         producer.sendBody("direct:scrape", null);
         producer.sendBody("direct:scrape", null);
-        assertThat(published).as("quotes published to Kafka").hasValue(3);
+        assertThat(published).as("quotes published to Kafka").hasValue(5);
 
         assertThat(consumed.matches(60, TimeUnit.SECONDS))
-            .as("all 3 messages consumed from Kafka").isTrue();
+            .as("all 5 messages consumed from Kafka").isTrue();
 
         List<Map<String, Object>> rows =
             jdbc.queryForList("SELECT author, tags FROM quotes ORDER BY author");
-        assertThat(rows).hasSize(3);
+        assertThat(rows).hasSize(5);
         assertThat(rows.getFirst())
             .containsEntry("author", "Albert Einstein")
             .containsEntry("tags", "change,deep-thoughts,thinking,world");
@@ -122,12 +123,13 @@ class QuotesStreamingIT {
         // The repository in Postgres remembers all three for the next scrape, and restarts
         assertThat(jdbc.queryForObject(
             "SELECT count(*) FROM CAMEL_MESSAGEPROCESSED WHERE processorName = 'published-quotes'",
-            Integer.class)).isEqualTo(3);
+            Integer.class)).isEqualTo(5);
 
         // The counters behind /actuator/metrics and /actuator/prometheus
-        assertThat(meters.get("quotes.published").counter().count()).isEqualTo(3);
-        assertThat(meters.get("quotes.duplicates").counter().count()).isEqualTo(3);
-        assertThat(meters.get("quotes.saved").counter().count()).isEqualTo(3);
+        assertThat(meters.get("quotes.published").counter().count()).isEqualTo(5);
+        assertThat(meters.get("quotes.duplicates").counter().count()).isEqualTo(5);
+        assertThat(meters.get("quotes.saved").counter().count()).isEqualTo(5);
+        assertThat(meters.get("quotes.pages.scraped").counter().count()).isEqualTo(4);
 
         // The REST API's queries, on Postgres this time (QuotesRestRouteTest uses H2)
         JsonNode world = getJson("/api/quotes?tag=world&author=albert%20einstein");
@@ -135,7 +137,7 @@ class QuotesStreamingIT {
         long id = world.get(0).get("id").asLong();
         assertThat(getJson("/api/quotes/" + id).get("tags").valueStream().map(JsonNode::asString))
             .containsExactly("change", "deep-thoughts", "thinking", "world");
-        assertThat(getJson("/api/quotes").size()).isEqualTo(3);
+        assertThat(getJson("/api/quotes").size()).isEqualTo(5);
     }
 
     private JsonNode getJson(String path) throws Exception {
