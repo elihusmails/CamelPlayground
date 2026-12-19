@@ -1,0 +1,12 @@
+# Test-only overrides, layered on top of src/main/resources/application.yml.
+spring:
+  datasource:
+    # In-memory H2 in Postgres mode so unit tests need no database server.
+    # The integration test swaps this for a real Postgres via Testcontainers.
+    url: jdbc:h2:mem:camelplayground;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+
+scraper:
+  # Never hit the real site from tests; route tests start the route themselves.
+  enabled: false
