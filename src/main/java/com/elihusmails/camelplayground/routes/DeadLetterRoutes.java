@@ -11,4 +11,10 @@ public class DeadLetterRoutes {
     public DeadLetterRoute quoteDeadLetters() {
         return new DeadLetterRoute(DeadLetterRoute.QUOTES, "{{quotes.dlq-uri}}", "quotes.dead.lettered");
     }
+
+    @Bean
+    public DeadLetterRoute earthquakeDeadLetters() {
+        return new DeadLetterRoute(DeadLetterRoute.EARTHQUAKES, "{{earthquakes.dlq-uri}}",
+            "earthquakes.dead.lettered");
+    }
 }

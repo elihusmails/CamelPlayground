@@ -13,6 +13,9 @@ public final class Fixtures {
     /** The last page: 2 quotes and no Next link. */
     public static final String QUOTES_PAGE_2 = "fixtures/quotes-page-2.html";
 
+    /** Three real events from the USGS past-day feed: M 5.7 Indonesia, M 3.0 Puerto Rico, M 1.1 California. */
+    public static final String EARTHQUAKES_FEED = "fixtures/earthquakes-day.geojson";
+
     /** The site's first URL, as scraper.url has it. */
     public static final String SITE_URL = "https://quotes.toscrape.com/";
     public static final String PAGE_2_URL = SITE_URL + "page/2/";

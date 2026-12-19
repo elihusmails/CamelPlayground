@@ -7,6 +7,7 @@ import org.apache.camel.component.jackson3.JacksonDataFormat;
 import org.apache.camel.component.kafka.KafkaConstants;
 import org.apache.camel.component.micrometer.MicrometerConstants;
 import org.apache.camel.spi.IdempotentRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,7 +46,7 @@ public class ScrapeQuotesRoute extends RouteBuilder {
 
     private final IdempotentRepository publishedQuotes;
 
-    public ScrapeQuotesRoute(IdempotentRepository publishedQuotes) {
+    public ScrapeQuotesRoute(@Qualifier("publishedQuotes") IdempotentRepository publishedQuotes) {
         this.publishedQuotes = publishedQuotes;
     }
 

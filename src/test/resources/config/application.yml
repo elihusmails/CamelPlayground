@@ -25,3 +25,12 @@ quotes:
   # Retry quickly so failure tests stay fast
   retry:
     delay: 10
+
+earthquakes:
+  # Like quotes: no real feed, no Kafka, dead letters to a mock, quick retries
+  enabled: false
+  publish-uri: direct:earthquakes
+  consume-uri: direct:earthquakes
+  dlq-uri: mock:earthquake-dead-letter
+  retry:
+    delay: 10
