@@ -34,3 +34,7 @@ earthquakes:
   dlq-uri: mock:earthquake-dead-letter
   retry:
     delay: 10
+
+kafka-topics:
+  # Unit tests have no Kafka; the ITs turn this back on
+  declare: false

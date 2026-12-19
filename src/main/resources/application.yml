@@ -93,3 +93,25 @@ earthquakes:
   dlq-uri: kafka:${earthquakes.topic}.dlq
   retry:
     delay: 1000
+
+kafka-topics:
+  # Create each topic below on startup if it is missing, and bring its settings up
+  # to date if not (see KafkaTopicDeclarer). Compose turns off the broker's own
+  # topic auto-creation, so these are the only topics there are.
+  declare: true
+  # Copies of each partition. Compose runs a single broker, so 1; use 3 on a real cluster
+  replication-factor: 1
+  # Keys of a topic's config containing dots go in [brackets], or Spring would read
+  # them as nested names: "[retention.ms]": "86400000"
+  topics:
+    # Keyed topics: messages with one key always go to one partition, so they stay in
+    # order. Three partitions let up to three consumers in a group share the work.
+    - name: ${quotes.topic}
+      partitions: 3
+    - name: ${earthquakes.topic}
+      partitions: 3
+    # Dead letters are rare and read by people: one partition keeps them in one order
+    - name: ${quotes.topic}.dlq
+      partitions: 1
+    - name: ${earthquakes.topic}.dlq
+      partitions: 1

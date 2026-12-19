@@ -45,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 @CamelSpringBootTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "scraper.period=33333",
+    "kafka-topics.declare=true", // as the app does, so topics get their declared partitions
     // Undo the unit-test direct: endpoints so messages really go through Kafka
     "quotes.publish-uri=kafka:${quotes.topic}",
     // Same commit settings as application.yml, with a group id of its own

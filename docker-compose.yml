@@ -43,8 +43,10 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      # The quotes topic is created on first publish, with 3 partitions
-      KAFKA_NUM_PARTITIONS: 3
+      # The app declares its topics on startup, each with its partitions and settings
+      # (kafka-topics in application.yml), so the broker creates none by itself: a
+      # message to a topic nobody declared is an error, not a new topic with defaults
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
     ports:
       - "9092:9092"
     healthcheck:
@@ -72,6 +74,19 @@ services:
       # counters at 0 before they first go up; otherwise Grafana misses that rise
       SCRAPER_DELAY: "20000"
       EARTHQUAKES_DELAY: "20000"
+
+  kafka-ui:
+    # A web UI for Kafka: topics, their partitions and settings, the messages on
+    # them, and each consumer group's offsets and lag
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: camel-playground
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    ports:
+      - "8081:8080" # http://localhost:8081
 
   prometheus:
     image: prom/prometheus:v3.17.0
