@@ -16,3 +16,7 @@ quotes:
   # route calls the persist route straight away. QuotesStreamingIT puts Kafka back.
   publish-uri: direct:quotes
   consume-uri: direct:quotes
+  dlq-uri: mock:dead-letter
+  # Retry quickly so failure tests stay fast
+  retry:
+    delay: 10

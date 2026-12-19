@@ -1,6 +1,7 @@
 package com.elihusmails.camelplayground.quotes;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
@@ -26,6 +27,20 @@ class QuoteNormalizerTest {
             new Quote("t", "a", List.of("World", "change", " world ", "")));
 
         assertThat(quote.getTags()).containsExactly("change", "world");
+    }
+
+    @Test
+    void rejectsAQuoteWithNoText() {
+        assertThatThrownBy(() -> normalizer.normalize(new Quote(" \n ", "Someone", List.of())))
+            .isInstanceOf(InvalidQuoteException.class)
+            .hasMessageContaining("no text");
+    }
+
+    @Test
+    void rejectsAQuoteWithNoAuthor() {
+        assertThatThrownBy(() -> normalizer.normalize(new Quote("Words.", null, List.of())))
+            .isInstanceOf(InvalidQuoteException.class)
+            .hasMessageContaining("no author");
     }
 
     @Test

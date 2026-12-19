@@ -1,5 +1,6 @@
 package com.elihusmails.camelplayground.routes;
 
+import com.elihusmails.camelplayground.quotes.InvalidQuoteException;
 import com.elihusmails.camelplayground.quotes.Quote;
 import org.apache.camel.Exchange;
 import org.apache.camel.LoggingLevel;
@@ -7,6 +8,9 @@ import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.jackson3.JacksonDataFormat;
 import org.apache.camel.component.kafka.KafkaConstants;
 import org.apache.camel.component.kafka.consumer.KafkaManualCommit;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 
@@ -14,26 +18,38 @@ import tools.jackson.core.JacksonException;
  * Consumer side of the stream: reads JSON quotes off Kafka, turns each back
  * into a Quote, tidies it with {@code QuoteNormalizer}, and inserts it into
  * Postgres with camel-sql. A quote already in the table (same text and author)
- * is skipped, so scraping the same page again does not create duplicates.
+ * is skipped, so a message Kafka delivers twice does not create a duplicate.
  *
  * Where messages come from is the {@code quotes.consume-uri} property: a Kafka
  * topic normally, {@code direct:quotes} in unit tests so no broker is needed.
  *
  * Delivery is at-least-once: the Kafka offset of a message is committed only
- * after its quote is saved (the consumer runs with auto-commit off and
- * breakOnFirstError on). When the insert fails, for example because Postgres is
- * down, the route retries it a few times and then gives up on the exchange; the
- * consumer then goes back to that message and tries again, so it is never
- * skipped. A message that is not valid JSON can never be saved, so it is logged
- * and committed instead, rather than blocking the messages behind it.
+ * after its quote is saved or dead-lettered (the consumer runs with auto-commit
+ * off and breakOnFirstError on). How a failure is handled depends on whether
+ * trying again could help:
+ * <ul>
+ *   <li>Bad input (not JSON, no text or author) fails the same way every time:
+ *       it goes to the dead-letter topic at once, with no retries.</li>
+ *   <li>The database being unavailable may pass: the insert is retried with
+ *       exponential backoff, and if it still fails the exchange fails and the
+ *       consumer delivers the message again. Never dead-lettered, so an outage
+ *       does not empty the topic into the DLQ.</li>
+ *   <li>Anything else, such as a value too long for its column, is retried a
+ *       couple of times and then dead-lettered.</li>
+ * </ul>
+ * Camel picks the onException clause whose exception class is closest to the
+ * thrown one (or one of its causes), whatever order they are declared in.
  */
 @Component
 public class PersistQuoteRoute extends RouteBuilder {
 
     public static final String ROUTE_ID = "persist-quote";
 
-    /** Retries of a failed insert in the route itself before Kafka redelivers the message. */
+    /** Retries of an insert while the database is unavailable, before Kafka redelivers the message. */
     public static final int MAXIMUM_REDELIVERIES = 3;
+
+    /** Retries of any other failure before the message is dead-lettered. */
+    public static final int MAXIMUM_REDELIVERIES_BEFORE_DLQ = 2;
 
     static final String INSERT_SQL = "sql:"
         + "INSERT INTO quotes (text, author, tags) "
@@ -42,18 +58,32 @@ public class PersistQuoteRoute extends RouteBuilder {
 
     @Override
     public void configure() {
-        // A message that is not a JSON quote fails the same way on every attempt: skip it.
-        onException(JacksonException.class)
+        // Can never be saved: dead-letter the original message straight away.
+        onException(JacksonException.class, InvalidQuoteException.class)
             .handled(true)
-            .log(LoggingLevel.WARN, "Skipping a message that is not a JSON quote: ${exception.message}")
-            .process(PersistQuoteRoute::commitOffset);
+            .useOriginalMessage()
+            .to(DeadLetterRoute.URI);
 
-        // Anything else, such as the database being down, may succeed later: retry here
-        // first; if that fails too, the exchange fails and the consumer redelivers it.
-        onException(Exception.class)
+        // The database is down or overloaded: back off and retry (1 s, 2 s, 4 s...). Not
+        // handled, so if it still fails the consumer goes back to this message later.
+        onException(DataAccessResourceFailureException.class,
+                    TransientDataAccessException.class,
+                    RecoverableDataAccessException.class)
             .maximumRedeliveries(MAXIMUM_REDELIVERIES)
-            .redeliveryDelay(1000)
+            .redeliveryDelay("{{quotes.retry.delay:1000}}")
+            .useExponentialBackOff()
+            .backOffMultiplier(2)
+            .maximumRedeliveryDelay(30_000)
             .retryAttemptedLogLevel(LoggingLevel.WARN);
+
+        // Anything else: may be a fluke, so retry a little, then dead-letter it.
+        onException(Exception.class)
+            .maximumRedeliveries(MAXIMUM_REDELIVERIES_BEFORE_DLQ)
+            .redeliveryDelay("{{quotes.retry.delay:1000}}")
+            .retryAttemptedLogLevel(LoggingLevel.WARN)
+            .handled(true)
+            .useOriginalMessage()
+            .to(DeadLetterRoute.URI);
 
         from("{{quotes.consume-uri}}")
             .routeId(ROUTE_ID)

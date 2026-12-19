@@ -45,3 +45,10 @@ quotes:
   # consumer go back to a message whose insert failed instead of skipping it.
   consume-uri: >-
     kafka:${quotes.topic}?groupId=camel-playground&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true
+  # Quotes that can never be saved go here, unchanged, with dlqError and dlqSource
+  # headers saying why and where from (see DeadLetterRoute)
+  dlq-uri: kafka:${quotes.topic}.dlq
+  retry:
+    # First delay before retrying a failed save (ms); doubles each time while the
+    # database is unavailable
+    delay: 1000
