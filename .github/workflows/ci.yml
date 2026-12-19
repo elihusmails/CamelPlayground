@@ -50,6 +50,15 @@ jobs:
       - name: Check docker-compose.yml is valid
         run: docker compose config --quiet
 
+      - name: Check the Prometheus config
+        run: >-
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro"
+          --entrypoint promtool prom/prometheus:v3.17.0
+          check config /etc/prometheus/prometheus.yml
+
+      - name: Check the Grafana dashboards are valid JSON
+        run: for f in monitoring/grafana/dashboards/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; done
+
       # Buildx is Docker's BuildKit builder; it enables the GitHub Actions layer cache below
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

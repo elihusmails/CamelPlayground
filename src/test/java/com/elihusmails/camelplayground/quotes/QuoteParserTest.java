@@ -44,6 +44,19 @@ class QuoteParserTest {
     }
 
     @Test
+    void findsTheNextPageAsAnAbsoluteUrl() {
+        assertThat(parser.nextPage(Fixtures.read(Fixtures.QUOTES_PAGE), "https://quotes.toscrape.com/"))
+            .isEqualTo("https://quotes.toscrape.com/page/2/");
+    }
+
+    @Test
+    void theLastPageHasNoNextPage() {
+        // Page 2 has a Previous link, which must not be taken for Next
+        assertThat(parser.nextPage(Fixtures.read(Fixtures.QUOTES_PAGE_2), "https://quotes.toscrape.com/page/2/"))
+            .isNull();
+    }
+
+    @Test
     void returnsEmptyListWhenPageHasNoQuotes() {
         assertThat(parser.parse("<html><body><p>No quotes here</p></body></html>")).isEmpty();
     }

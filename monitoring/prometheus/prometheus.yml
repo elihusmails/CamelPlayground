@@ -1,0 +1,11 @@
+# Prometheus scrapes the app's Micrometer metrics; Grafana reads them from here.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: camel-playground
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # The app's service name and port inside docker compose
+      - targets: ["app:8080"]

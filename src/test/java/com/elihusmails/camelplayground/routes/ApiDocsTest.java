@@ -1,0 +1,67 @@
+package com.elihusmails.camelplayground.routes;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+import org.apache.camel.test.spring.junit6.CamelSpringBootTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The OpenAPI document Camel generates from the REST DSL, and the Swagger UI page
+ * that shows it. Same configuration as QuotesRestRouteTest, so they share a context.
+ */
+@CamelSpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ApiDocsTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    @Value("${local.server.port}")
+    private int port;
+
+    @Test
+    void describesTheApiAsOpenApi() throws Exception {
+        HttpResponse<String> response = get("/api/openapi.json");
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode api = JsonMapper.builder().build().readTree(response.body());
+
+        assertThat(api.get("openapi").asString()).startsWith("3.");
+        assertThat(api.at("/info/title").asString()).isEqualTo("CamelPlayground quotes");
+
+        JsonNode list = api.at("/paths/~1api~1quotes/get");
+        assertThat(list.get("parameters").valueStream().map(p -> p.get("name").asString()))
+            .containsExactly("tag", "author", "limit");
+        assertThat(list.get("responses").propertyNames()).contains("200", "400");
+
+        JsonNode one = api.at("/paths/~1api~1quotes~1{id}/get");
+        assertThat(one.get("responses").propertyNames()).contains("200", "400", "404");
+
+        // The response type, worked out from the StoredQuote record
+        assertThat(api.at("/components/schemas/StoredQuote/properties").propertyNames())
+            .contains("id", "text", "author", "tags", "scrapedAt");
+    }
+
+    @Test
+    void servesSwaggerUiPointingAtTheDocument() throws Exception {
+        HttpResponse<String> page = get("/api-docs.html");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("url: \"/api/openapi.json\"");
+
+        // The page's scripts and styles, from the webjar without a version in the URL
+        assertThat(get("/webjars/swagger-ui/swagger-ui-bundle.js").statusCode()).isEqualTo(200);
+        assertThat(get("/webjars/swagger-ui/swagger-ui.css").statusCode()).isEqualTo(200);
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+            HttpResponse.BodyHandlers.ofString());
+    }
+}

@@ -1,7 +1,10 @@
-# Runs the whole pipeline locally: scraper -> Kafka -> consumer -> Postgres.
+# Runs the whole pipeline locally: scraper -> Kafka -> consumer -> Postgres,
+# with Prometheus and Grafana watching it.
 #   docker compose up --build
-# Kafka is reachable from your machine on localhost:9092, Postgres on
-# localhost:5432 and the app's REST API on localhost:8080, so `mvn spring-boot:run` also works against these two alone:
+# From your machine: Kafka on localhost:9092, Postgres on localhost:5432, the
+# app's REST API on localhost:8080, Prometheus on localhost:9090 and Grafana on
+# localhost:3000. To run the app with ./mvnw spring-boot:run instead, start only
+# Postgres and Kafka:
 #   docker compose up -d postgres kafka
 
 services:
@@ -65,6 +68,32 @@ services:
       # Spring maps these onto spring.datasource.url and camel.component.kafka.brokers
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/camelplayground
       CAMEL_COMPONENT_KAFKA_BROKERS: kafka:29092
+      # Wait 20 s before the first scrape, so Prometheus (every 15 s) sees the
+      # counters at 0 before they first go up; otherwise Grafana misses that rise
+      SCRAPER_DELAY: "20000"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090" # http://localhost:9090/targets shows whether the app is being scraped
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    depends_on:
+      - prometheus
+    environment:
+      # Anyone can look without logging in; log in as admin/admin to edit
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/camel-playground.json
+    volumes:
+      # Data source and dashboard, set up on startup
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000" # http://localhost:3000
 
 volumes:
   pgdata:

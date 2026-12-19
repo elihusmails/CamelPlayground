@@ -1,0 +1,12 @@
+# Loads every dashboard JSON file in /var/lib/grafana/dashboards
+# (monitoring/grafana/dashboards in this repo) on startup.
+apiVersion: 1
+providers:
+  - name: camel-playground
+    folder: CamelPlayground
+    type: file
+    # Edits made in Grafana are kept until restart; to keep one, export the
+    # dashboard's JSON and save it over the file here
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

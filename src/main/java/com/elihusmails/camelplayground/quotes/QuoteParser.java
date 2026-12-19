@@ -21,6 +21,16 @@ public class QuoteParser {
             .toList();
     }
 
+    /**
+     * The absolute URL of the page after this one, from the pager's Next link, or
+     * null on the last page. {@code pageUrl} is the page's own URL, to resolve the
+     * link (which is relative, such as {@code /page/2/}) against.
+     */
+    public String nextPage(String html, String pageUrl) {
+        Element next = Jsoup.parse(html, pageUrl).selectFirst("ul.pager li.next a[href]");
+        return next == null ? null : next.absUrl("href");
+    }
+
     private static Quote toQuote(Element div) {
         String text = stripCurlyQuotes(div.selectFirst("span.text").text());
         String author = div.selectFirst("small.author").text();
