@@ -16,10 +16,29 @@ camel:
     name: camel-playground
     # Keep the JVM alive so the timer keeps firing when run with spring-boot:run
     run-controller: true
+  health:
+    # List each of Camel's checks (context, every route, the Kafka consumer) in
+    # /actuator/health, not just their overall status
+    exposure-level: full
   component:
     kafka:
       # Override with CAMEL_COMPONENT_KAFKA_BROKERS (docker-compose sets kafka:9092)
       brokers: localhost:9092
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # /actuator/health, /actuator/prometheus, /actuator/camelroutes and so on
+        include: health,info,metrics,prometheus,camelroutes
+  endpoint:
+    health:
+      # Show each check (Postgres, Camel's routes and its Kafka consumer, disk)
+      show-details: always
+  metrics:
+    tags:
+      # Added to every metric, to tell this app's apart from others in Prometheus
+      application: ${spring.application.name}
 
 heartbeat:
   period: 5000

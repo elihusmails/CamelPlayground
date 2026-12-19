@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.elihusmails.camelplayground.routes.PersistQuoteRoute;
 import com.elihusmails.camelplayground.routes.ScrapeQuotesRoute;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.camel.CamelContext;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.AdviceWith;
@@ -79,6 +80,9 @@ class QuotesStreamingIT {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private MeterRegistry meters;
+
     @Test
     void scrapedQuotesFlowThroughKafkaAndAreSavedOnceEach() throws Exception {
         String html = Fixtures.read(Fixtures.QUOTES_PAGE);
@@ -119,6 +123,11 @@ class QuotesStreamingIT {
         assertThat(jdbc.queryForObject(
             "SELECT count(*) FROM CAMEL_MESSAGEPROCESSED WHERE processorName = 'published-quotes'",
             Integer.class)).isEqualTo(3);
+
+        // The counters behind /actuator/metrics and /actuator/prometheus
+        assertThat(meters.get("quotes.published").counter().count()).isEqualTo(3);
+        assertThat(meters.get("quotes.duplicates").counter().count()).isEqualTo(3);
+        assertThat(meters.get("quotes.saved").counter().count()).isEqualTo(3);
 
         // The REST API's queries, on Postgres this time (QuotesRestRouteTest uses H2)
         JsonNode world = getJson("/api/quotes?tag=world&author=albert%20einstein");

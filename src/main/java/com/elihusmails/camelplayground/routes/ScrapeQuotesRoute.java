@@ -1,6 +1,7 @@
 package com.elihusmails.camelplayground.routes;
 
 import com.elihusmails.camelplayground.quotes.Quote;
+import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.jackson3.JacksonDataFormat;
 import org.apache.camel.component.kafka.KafkaConstants;
@@ -17,6 +18,9 @@ import org.springframework.stereotype.Component;
  * published and removed again if publishing fails, so a failed quote is tried again
  * on the next scrape. The {@code quotes} table's unique constraint stays as a second
  * guard, for a message Kafka delivers twice.
+ *
+ * The {@code quotes.published} and {@code quotes.duplicates} counters (Micrometer, so
+ * on /actuator/metrics and /actuator/prometheus) show how many quotes each run found new.
  *
  * The author is used as the Kafka message key, so all quotes by one author
  * land on the same partition (and so stay in order relative to each other).
@@ -46,11 +50,19 @@ public class ScrapeQuotesRoute extends RouteBuilder {
             .bean("quoteParser", "parse")
             .log("Parsed ${body.size()} quotes")
             .split(body())
-                .idempotentConsumer(simple("${body.fingerprint}"), publishedQuotes).id("skip-published")
+                // skipDuplicate(false) lets a duplicate through, marked with the
+                // CamelDuplicateMessage property, so it can be counted before it is dropped
+                .idempotentConsumer(simple("${body.fingerprint}"), publishedQuotes).skipDuplicate(false)
+                    .id("skip-published")
+                    .filter(exchangeProperty(Exchange.DUPLICATE_MESSAGE).isEqualTo(true))
+                        .to("micrometer:counter:quotes.duplicates")
+                        .stop()
+                    .end()
                     .log("New quote by ${body.author}")
                     .setHeader(KafkaConstants.KEY, simple("${body.author}"))
                     .marshal(new JacksonDataFormat(Quote.class))
                     .to("{{quotes.publish-uri}}").id("publish-quote")
+                    .to("micrometer:counter:quotes.published")
                 .end()
             .end();
     }

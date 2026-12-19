@@ -1,0 +1,96 @@
+package com.elihusmails.camelplayground;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+import org.apache.camel.ProducerTemplate;
+import org.apache.camel.test.spring.junit6.CamelSpringBootTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The actuator endpoints over real HTTP: health with its checks, Camel's route
+ * metrics, one of our own counters, and Camel's routes endpoint. Same
+ * configuration as QuotesRestRouteTest, so the two share one Spring context.
+ */
+@CamelSpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ObservabilityTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Value("${local.server.port}")
+    private int port;
+
+    @Autowired
+    private ProducerTemplate producer;
+
+    @Test
+    void healthIsUpWithDetailsOfEachCheck() throws Exception {
+        JsonNode health = getJson("/actuator/health");
+
+        assertThat(health.get("status").asString()).isEqualTo("UP");
+        assertThat(health.get("components").propertyNames()).contains("db", "camelHealth");
+        assertThat(health.at("/components/camelHealth/status").asString()).isEqualTo("UP");
+    }
+
+    /**
+     * Only the dead-letter counter: H2 has no INSERT ... ON CONFLICT, so a real save
+     * needs Postgres. QuotesStreamingIT checks quotes.saved, .published and .duplicates.
+     */
+    @Test
+    void countsDeadLetteredMessages() throws Exception {
+        double before = count("quotes.dead.lettered");
+
+        // Unit tests consume from direct:quotes, and dead letters go to mock:dead-letter
+        producer.sendBody("direct:quotes", "not JSON");
+
+        assertThat(count("quotes.dead.lettered")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void camelPublishesRouteMetrics() throws Exception {
+        JsonNode names = getJson("/actuator/metrics").get("names");
+
+        assertThat(names.valueStream().map(JsonNode::asString))
+            .anyMatch(name -> name.startsWith("camel.exchanges"))
+            .anyMatch(name -> name.startsWith("camel.route"));
+    }
+
+    @Test
+    void listsCamelRoutes() throws Exception {
+        JsonNode routes = getJson("/actuator/camelroutes");
+
+        assertThat(routes.valueStream().map(route -> route.get("id").asString()))
+            .contains("scrape-quotes", "persist-quote", "quote-dead-letter", "find-quotes", "get-quote");
+    }
+
+    /** The value of a counter, 0 if nothing has counted it yet. */
+    private double count(String counter) throws Exception {
+        HttpResponse<String> response = get("/actuator/metrics/" + counter);
+        if (response.statusCode() == 404) {
+            return 0;
+        }
+        return JSON.readTree(response.body()).at("/measurements/0/value").asDouble();
+    }
+
+    private JsonNode getJson(String path) throws Exception {
+        HttpResponse<String> response = get(path);
+        assertThat(response.statusCode()).as("status of %s: %s", path, response.body()).isEqualTo(200);
+        return JSON.readTree(response.body());
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+            HttpResponse.BodyHandlers.ofString());
+    }
+}

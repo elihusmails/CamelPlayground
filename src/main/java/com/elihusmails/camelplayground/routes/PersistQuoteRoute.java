@@ -8,6 +8,7 @@ import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.jackson3.JacksonDataFormat;
 import org.apache.camel.component.kafka.KafkaConstants;
 import org.apache.camel.component.kafka.consumer.KafkaManualCommit;
+import org.apache.camel.component.micrometer.MicrometerConstants;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
@@ -39,6 +40,9 @@ import tools.jackson.core.JacksonException;
  * </ul>
  * Camel picks the onException clause whose exception class is closest to the
  * thrown one (or one of its causes), whatever order they are declared in.
+ *
+ * The {@code quotes.saved} and {@code quotes.dead.lettered} counters (Micrometer)
+ * count rows inserted and messages sent to the dead-letter topic.
  */
 @Component
 public class PersistQuoteRoute extends RouteBuilder {
@@ -91,6 +95,9 @@ public class PersistQuoteRoute extends RouteBuilder {
             .bean("quoteNormalizer", "normalize").id("normalize-quote")
             .to(INSERT_SQL).id("insert-quote")
             .process(PersistQuoteRoute::commitOffset).id("commit-offset")
+            // Count rows actually inserted: 0 for a quote that was already saved
+            .setHeader(MicrometerConstants.HEADER_COUNTER_INCREMENT, header("CamelSqlUpdateCount"))
+            .to("micrometer:counter:quotes.saved")
             .log("Saved quote by ${body.author} (rows inserted: ${header.CamelSqlUpdateCount})");
     }
 

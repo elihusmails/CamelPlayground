@@ -37,6 +37,7 @@ public class DeadLetterRoute extends RouteBuilder {
             .log(LoggingLevel.WARN, "Dead-lettering a message from ${header." + SOURCE_HEADER + "}: "
                 + "${header." + ERROR_HEADER + "}")
             .to("{{quotes.dlq-uri}}").id("publish-dead-letter")
+            .to("micrometer:counter:quotes.dead.lettered")
             .process(PersistQuoteRoute::commitOffset).id("commit-dead-letter-offset");
     }
 }
