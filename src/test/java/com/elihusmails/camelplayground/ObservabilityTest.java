@@ -6,7 +6,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.stream.Stream;
 
+import com.elihusmails.camelplayground.earthquakes.EarthquakesConfiguration;
 import com.elihusmails.camelplayground.quotes.QuotesConfiguration;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.camel.ProducerTemplate;
@@ -67,7 +69,8 @@ class ObservabilityTest {
     @Test
     void everyCounterExistsFromStartup() throws Exception {
         // So Prometheus sees each one at 0 before its first increment
-        for (String counter : QuotesConfiguration.COUNTERS) {
+        for (String counter : Stream.concat(QuotesConfiguration.COUNTERS.stream(),
+                EarthquakesConfiguration.COUNTERS.stream()).toList()) {
             assertThat(get("/actuator/metrics/" + counter).statusCode()).as(counter).isEqualTo(200);
         }
     }
@@ -87,7 +90,8 @@ class ObservabilityTest {
 
         assertThat(routes.valueStream().map(route -> route.get("id").asString()))
             .contains("scrape-quotes", "persist-quote", "quote-dead-letter", "find-quotes", "get-quote",
-                "rest-openapi")
+                "earthquake-feed", "persist-earthquake", "earthquake-dead-letter", "find-earthquakes",
+                "earthquakes-kml", "earthquake-network-link", "rest-openapi")
             .noneMatch(id -> id.startsWith("route")); // no generated ids left
     }
 
