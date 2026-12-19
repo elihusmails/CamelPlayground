@@ -1,20 +1,30 @@
 <#ftl output_format="XML">
 <?xml version="1.0" encoding="UTF-8"?>
-<#-- Open this in Google Earth Pro: it fetches the earthquakes KML every minute,
-     and whenever the view stops moving, for the area in view (Google Earth adds
-     the bbox parameter from viewFormat). -->
+<#-- Open this in Google Earth Pro. Each NetworkLink keeps fetching a KML endpoint
+     of this server: every refreshInterval seconds and, for a view-based one, a
+     second after the view stops moving, for the area in view (Google Earth adds
+     the bbox parameter from viewFormat). The model comes from NetworkLinks. -->
 <kml xmlns="http://www.opengis.net/kml/2.2">
-  <NetworkLink>
-    <name>USGS earthquakes (CamelPlayground)</name>
+  <Document>
+    <name>${body.name}</name>
     <open>1</open>
-    <refreshVisibility>0</refreshVisibility>
-    <Link>
-      <href>${body.href}</href>
-      <refreshMode>onInterval</refreshMode>
-      <refreshInterval>60</refreshInterval>
-      <viewRefreshMode>onStop</viewRefreshMode>
-      <viewRefreshTime>1</viewRefreshTime>
-      <viewFormat>bbox=[bboxWest],[bboxSouth],[bboxEast],[bboxNorth]</viewFormat>
-    </Link>
-  </NetworkLink>
+<#list body.links as link>
+    <NetworkLink>
+      <name>${link.name}</name>
+      <open>1</open>
+      <refreshVisibility>0</refreshVisibility>
+      <flyToView>0</flyToView>
+      <Link>
+        <href>${link.href}</href>
+        <refreshMode>onInterval</refreshMode>
+        <refreshInterval>${link.refreshSeconds?c}</refreshInterval>
+  <#if link.viewBased>
+        <viewRefreshMode>onStop</viewRefreshMode>
+        <viewRefreshTime>1</viewRefreshTime>
+        <viewFormat>bbox=[bboxWest],[bboxSouth],[bboxEast],[bboxNorth]</viewFormat>
+  </#if>
+      </Link>
+    </NetworkLink>
+</#list>
+  </Document>
 </kml>

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
+import com.elihusmails.camelplayground.geo.BoundingBox;
 import org.junit.jupiter.api.Test;
 
 class EarthquakeQueryTest {
@@ -15,7 +16,7 @@ class EarthquakeQueryTest {
     void withNoParametersCoversTheWholeGlobeForADay() {
         EarthquakeQuery query = EarthquakeQuery.parse(null, null, null, null);
 
-        assertThat(query).isEqualTo(new EarthquakeQuery(-180, -90, 180, 90, null, 24, 500));
+        assertThat(query).isEqualTo(new EarthquakeQuery(BoundingBox.WORLD, null, 24, 500));
         assertThat(query.crossesAntimeridian()).isFalse();
     }
 
@@ -23,7 +24,7 @@ class EarthquakeQueryTest {
     void readsGoogleEarthsBoundingBox() {
         EarthquakeQuery query = EarthquakeQuery.parse("-125.5,32,-114,42.25", "2.5", "48", "100");
 
-        assertThat(query).isEqualTo(new EarthquakeQuery(-125.5, 32, -114, 42.25, 2.5, 48, 100));
+        assertThat(query).isEqualTo(new EarthquakeQuery(new BoundingBox(-125.5, 32, -114, 42.25), 2.5, 48, 100));
     }
 
     @Test
