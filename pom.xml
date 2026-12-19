@@ -93,6 +93,11 @@
             <groupId>org.webjars</groupId>
             <artifactId>webjars-locator-lite</artifactId>
         </dependency>
+        <!-- KML for Google Earth, from templates in src/main/resources/templates -->
+        <dependency>
+            <groupId>org.apache.camel.springboot</groupId>
+            <artifactId>camel-freemarker-starter</artifactId>
+        </dependency>
         <!-- Health, metrics and Prometheus endpoints under /actuator -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
