@@ -16,10 +16,29 @@ camel:
     name: camel-playground
     # Keep the JVM alive so the timer keeps firing when run with spring-boot:run
     run-controller: true
+  health:
+    # List each of Camel's checks (context, every route, the Kafka consumer) in
+    # /actuator/health, not just their overall status
+    exposure-level: full
   component:
     kafka:
       # Override with CAMEL_COMPONENT_KAFKA_BROKERS (docker-compose sets kafka:9092)
       brokers: localhost:9092
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # /actuator/health, /actuator/prometheus, /actuator/camelroutes and so on
+        include: health,info,metrics,prometheus,camelroutes
+  endpoint:
+    health:
+      # Show each check (Postgres, Camel's routes and its Kafka consumer, disk)
+      show-details: always
+  metrics:
+    tags:
+      # Added to every metric, to tell this app's apart from others in Prometheus
+      application: ${spring.application.name}
 
 heartbeat:
   period: 5000
@@ -45,3 +64,10 @@ quotes:
   # consumer go back to a message whose insert failed instead of skipping it.
   consume-uri: >-
     kafka:${quotes.topic}?groupId=camel-playground&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true
+  # Quotes that can never be saved go here, unchanged, with dlqError and dlqSource
+  # headers saying why and where from (see DeadLetterRoute)
+  dlq-uri: kafka:${quotes.topic}.dlq
+  retry:
+    # First delay before retrying a failed save (ms); doubles each time while the
+    # database is unavailable
+    delay: 1000

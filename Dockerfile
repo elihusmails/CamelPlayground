@@ -3,7 +3,7 @@
 # ---- Stage 1: build the jar with the Maven Wrapper -------------------------
 # A plain JDK image: ./mvnw downloads the Maven version pinned in
 # .mvn/wrapper/maven-wrapper.properties, the same one used locally and in CI.
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 
 # Download dependencies into their own layer, so editing code doesn't
@@ -24,7 +24,7 @@ RUN java -Djarmode=tools -jar target/camel-playground-*.jar \
         extract --layers --launcher --destination extracted
 
 # ---- Stage 2: small runtime image with just a JRE --------------------------
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 # Don't run as root inside the container
@@ -35,6 +35,9 @@ COPY --from=build /workspace/extracted/dependencies/ ./
 COPY --from=build /workspace/extracted/spring-boot-loader/ ./
 COPY --from=build /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=build /workspace/extracted/application/ ./
+
+# The REST API and actuator endpoints
+EXPOSE 8080
 
 # Size the heap from the container's memory limit
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"

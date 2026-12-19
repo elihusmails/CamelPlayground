@@ -33,6 +33,17 @@ class QuoteParserTest {
     }
 
     @Test
+    void fingerprintIdentifiesAQuoteByAuthorAndText() {
+        Quote quote = new Quote("Hello.", "Me", List.of("a"));
+
+        assertThat(quote.getFingerprint())
+            .hasSize(64) // SHA-256 in hex: fits the repository's 100-character id column
+            .isEqualTo(new Quote("Hello.", "Me", List.of("other", "tags")).getFingerprint())
+            .isNotEqualTo(new Quote("Hello.", "You", List.of("a")).getFingerprint())
+            .isNotEqualTo(new Quote("Goodbye.", "Me", List.of("a")).getFingerprint());
+    }
+
+    @Test
     void returnsEmptyListWhenPageHasNoQuotes() {
         assertThat(parser.parse("<html><body><p>No quotes here</p></body></html>")).isEmpty();
     }

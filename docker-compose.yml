@@ -1,7 +1,7 @@
 # Runs the whole pipeline locally: scraper -> Kafka -> consumer -> Postgres.
 #   docker compose up --build
-# Kafka is reachable from your machine on localhost:9092 and Postgres on
-# localhost:5432, so `mvn spring-boot:run` also works against these two alone:
+# Kafka is reachable from your machine on localhost:9092, Postgres on
+# localhost:5432 and the app's REST API on localhost:8080, so `mvn spring-boot:run` also works against these two alone:
 #   docker compose up -d postgres kafka
 
 services:
@@ -54,6 +54,8 @@ services:
   app:
     build: .
     image: camel-playground:local
+    ports:
+      - "8080:8080" # REST API: http://localhost:8080/api/quotes
     depends_on:
       postgres:
         condition: service_healthy
