@@ -1,6 +1,15 @@
 spring:
   application:
     name: camel-playground
+  datasource:
+    # Override with SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD in other environments
+    url: jdbc:postgresql://localhost:5432/camelplayground
+    username: camel
+    password: camel
+  sql:
+    init:
+      # Run schema.sql on startup (it uses CREATE TABLE IF NOT EXISTS)
+      mode: always
 
 camel:
   main:
@@ -10,3 +19,11 @@ camel:
 
 heartbeat:
   period: 5000
+
+scraper:
+  # Page to fetch; Camel's http component handles https:// URLs
+  url: https://quotes.toscrape.com/
+  # How often to scrape, and how long to wait before the first run (ms)
+  period: 60000
+  delay: 1000
+  enabled: true
