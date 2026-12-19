@@ -3,10 +3,18 @@ package com.elihusmails.camelplayground.quotes;
 import java.util.List;
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
  * One quote scraped from quotes.toscrape.com.
  * A plain class with getters (rather than a record) so Camel's simple
  * language can read fields as {@code ${body.text}} in the SQL insert.
+ *
+ * Travels over Kafka as JSON: {@code {"text": ..., "author": ..., "tags": [...]}}.
+ * The Jackson annotations tell it which constructor to use when reading JSON
+ * back into a Quote, and to leave the derived {@code tagsCsv} out of the JSON.
  */
 public class Quote {
 
@@ -14,10 +22,13 @@ public class Quote {
     private final String author;
     private final List<String> tags;
 
-    public Quote(String text, String author, List<String> tags) {
+    @JsonCreator
+    public Quote(@JsonProperty("text") String text,
+                 @JsonProperty("author") String author,
+                 @JsonProperty("tags") List<String> tags) {
         this.text = text;
         this.author = author;
-        this.tags = List.copyOf(tags);
+        this.tags = tags == null ? List.of() : List.copyOf(tags);
     }
 
     public String getText() {
@@ -33,6 +44,7 @@ public class Quote {
     }
 
     /** Tags joined with commas, for the single {@code tags} column. */
+    @JsonIgnore
     public String getTagsCsv() {
         return String.join(",", tags);
     }

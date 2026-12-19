@@ -10,3 +10,9 @@ spring:
 scraper:
   # Never hit the real site from tests; route tests start the route themselves.
   enabled: false
+
+quotes:
+  # Unit tests replace Kafka with an in-memory direct: endpoint, so the scrape
+  # route calls the persist route straight away. QuotesStreamingIT puts Kafka back.
+  publish-uri: direct:quotes
+  consume-uri: direct:quotes
