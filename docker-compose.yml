@@ -79,7 +79,7 @@ services:
       FIRES_DELAY: "20000"
       # The NWS asks for a User-Agent with a way to reach whoever runs the client;
       # set your own contact here
-      # WEATHER_ALERTS_USER_AGENT: "CamelPlayground (you@example.com)"
+      WEATHER_ALERTS_USER_AGENT: "elihusmails@gmail.com"
 
   kafka-ui:
     # A web UI for Kafka: topics, their partitions and settings, the messages on
