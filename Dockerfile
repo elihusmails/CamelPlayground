@@ -1,19 +1,22 @@
 # syntax=docker/dockerfile:1
 
-# ---- Stage 1: build the jar with Maven -------------------------------------
-FROM maven:3.9-eclipse-temurin-21 AS build
+# ---- Stage 1: build the jar with the Maven Wrapper -------------------------
+# A plain JDK image: ./mvnw downloads the Maven version pinned in
+# .mvn/wrapper/maven-wrapper.properties, the same one used locally and in CI.
+FROM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 
 # Download dependencies into their own layer, so editing code doesn't
 # re-download them. This is a normal layer (not a RUN --mount=type=cache)
 # on purpose: CI's layer cache saves layers but not cache mounts, so with a
 # mount a cached go-offline layer left ~/.m2 empty for the next step.
-COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
+COPY .mvn ./.mvn
+COPY mvnw pom.xml ./
+RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 
 COPY src ./src
-# Tests run in CI's `mvn verify` step, not in the image build
-RUN mvn -B -q package -DskipTests
+# Tests run in CI's `./mvnw verify` step, not in the image build
+RUN ./mvnw -B -q package -DskipTests
 
 # Split the fat jar into layers (dependencies rarely change, our classes often),
 # so rebuilt images reuse the big dependency layer.
