@@ -22,7 +22,7 @@ jobs:
     name: ./mvnw verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 25
         uses: actions/setup-java@v5
@@ -59,7 +59,7 @@ jobs:
       # A fork's pull request gets a read-only token and can't upload results
       CAN_UPLOAD: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Check docker-compose.yml is valid
         run: docker compose config --quiet
