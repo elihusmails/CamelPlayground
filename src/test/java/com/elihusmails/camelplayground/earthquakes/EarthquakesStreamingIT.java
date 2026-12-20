@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.elihusmails.camelplayground.ComposeImages;
 import com.elihusmails.camelplayground.quotes.Fixtures;
 import com.elihusmails.camelplayground.routes.EarthquakeFeedRoute;
 import com.elihusmails.camelplayground.routes.PersistEarthquakeRoute;
@@ -60,10 +61,10 @@ class EarthquakesStreamingIT {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(ComposeImages.of("postgres"));
 
     @Container
-    static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.4.0");
+    static KafkaContainer kafka = new KafkaContainer(ComposeImages.of("kafka"));
 
     @DynamicPropertySource
     static void kafkaProperties(DynamicPropertyRegistry registry) {

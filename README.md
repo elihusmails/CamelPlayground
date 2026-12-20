@@ -261,7 +261,7 @@ The data source and dashboard are provisioned from `monitoring/grafana/`. Edits 
 docker build -t camel-playground .   # just the image (builds the jar inside; needs no local JDK)
 ```
 
-`./mvnw` (`mvnw.cmd` on Windows) is the Maven Wrapper: it downloads the Maven version pinned in `.mvn/wrapper/maven-wrapper.properties` on first use, so no local Maven install is needed. A full `verify` takes about two minutes, most of it starting containers.
+`./mvnw` (`mvnw.cmd` on Windows) is the Maven Wrapper: it downloads the Maven version pinned in `.mvn/wrapper/maven-wrapper.properties` on first use, so no local Maven install is needed. A full `verify` takes about two minutes, most of it starting containers. The integration tests run the same Postgres and Kafka images as `docker-compose.yml`, which they read the image names from (`ComposeImages`), so a version bump there applies to them too.
 
 ### Static analysis and CI checks
 
@@ -306,6 +306,25 @@ docker compose up -d postgres kafka
 ```
 
 The defaults in `application.yml` already point at `localhost:5432` and `localhost:9092`, so nothing needs setting. Prometheus and Grafana run only in the first setup, as they scrape the app at `app:8080` inside compose.
+
+### Upgrading Postgres
+
+The Postgres volume is mounted at `/var/lib/postgresql`, and the image keeps its data in a directory named for its major version, `/var/lib/postgresql/<major>/docker`. A new major version can't read an older one's data, so after Dependabot bumps `postgres` in `docker-compose.yml` from one major version to the next, the database starts empty in a new directory beside the old one. Before you pull that change, dump the database while the old version is still running:
+
+```bash
+docker compose stop app
+docker compose exec -T postgres pg_dump -U camel -d camelplayground -Fc > camelplayground.dump
+```
+
+Then start the new version and restore into it before the app starts, so `schema.sql` doesn't create empty tables first:
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U camel -d camelplayground --no-owner < camelplayground.dump
+docker compose up -d app
+```
+
+Or don't keep anything: the feeds fill the tables again within minutes, though only with what the feeds still list (the past week of earthquakes, the past day of fires). The old version's directory stays in the volume until you delete it. A minor version (19.0 to 19.1) uses the same data, so it needs none of this.
 
 ### Poking at it
 

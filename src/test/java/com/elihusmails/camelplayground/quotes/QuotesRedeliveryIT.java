@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.elihusmails.camelplayground.ComposeImages;
 import com.elihusmails.camelplayground.routes.DeadLetterRoute;
 import com.elihusmails.camelplayground.routes.PersistQuoteRoute;
 import org.apache.camel.CamelContext;
@@ -66,10 +67,10 @@ class QuotesRedeliveryIT {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(ComposeImages.of("postgres"));
 
     @Container
-    static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.4.0");
+    static KafkaContainer kafka = new KafkaContainer(ComposeImages.of("kafka"));
 
     @DynamicPropertySource
     static void kafkaProperties(DynamicPropertyRegistry registry) {
