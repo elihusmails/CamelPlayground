@@ -43,6 +43,15 @@ COPY --from=build /workspace/extracted/application/ ./
 # The REST API and actuator endpoints
 EXPOSE 8080
 
+# Docker marks the container healthy once the app is ready for requests, and
+# unhealthy after 3 failed checks in a row (`docker ps` shows which). Readiness
+# leaves out Postgres and Kafka: if one of them is down the app is still running,
+# and /actuator/health shows which one. BusyBox's wget is already in the image.
+# The 90 s start period covers startup; checks then run every 5 s until the first
+# one passes, and every 30 s after that.
+HEALTHCHECK --start-period=90s --start-interval=5s --interval=30s --timeout=5s --retries=3 \
+    CMD wget -q -O /dev/null http://localhost:8080/actuator/health/readiness || exit 1
+
 # Size the heap from the container's memory limit
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
