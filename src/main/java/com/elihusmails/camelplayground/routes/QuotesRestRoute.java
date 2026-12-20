@@ -64,8 +64,10 @@ public class QuotesRestRoute extends RouteBuilder {
             .apiContextPath("/api/openapi.json")
             // Name the route that serves the document, rather than leave it "route1"
             .apiContextRouteId("rest-openapi")
-            .apiProperty("api.title", "CamelPlayground quotes")
-            .apiProperty("api.description", "Quotes scraped from quotes.toscrape.com")
+            .apiProperty("api.title", "CamelPlayground")
+            .apiProperty("api.description",
+                "Quotes scraped from quotes.toscrape.com, and USGS earthquakes, NWS weather alerts, "
+                    + "NASA FIRMS fires and the ISS position, as JSON and as KML for Google Earth")
             .apiProperty("api.version", "1")
             .bindingMode(RestBindingMode.json)
             // By default binding leaves bodies of 4xx/5xx responses alone; make the

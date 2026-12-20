@@ -35,7 +35,7 @@ class ApiDocsTest {
         JsonNode api = JsonMapper.builder().build().readTree(response.body());
 
         assertThat(api.get("openapi").asString()).startsWith("3.");
-        assertThat(api.at("/info/title").asString()).isEqualTo("CamelPlayground quotes");
+        assertThat(api.at("/info/title").asString()).isEqualTo("CamelPlayground");
 
         JsonNode list = api.at("/paths/~1api~1quotes/get");
         assertThat(list.get("parameters").valueStream().map(p -> p.get("name").asString()))
