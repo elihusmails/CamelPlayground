@@ -201,7 +201,7 @@ To see a consumer group share its partitions, run a second instance of the app o
 
 Bad parameters get a 400. Errors come back as JSON too (`{"error": "..."}`), and as plain text from the KML endpoints.
 
-The same REST DSL declarations describe the API: camel-openapi-java serves an OpenAPI 3 document at `/api/openapi.json`, and **http://localhost:8080/api-docs.html** shows it in Swagger UI (from the `swagger-ui` webjar), where you can try each request. `/swagger-ui.html` redirects there.
+The same REST DSL declarations describe the API: camel-openapi-java serves an OpenAPI 3 document at `/api/openapi.json`, and **http://localhost:8080/api-docs.html** shows it in Swagger UI (from the `swagger-ui` webjar), where you can try each request. `/swagger-ui.html` redirects there. The document's server is relative, so Swagger UI sends its requests to the host it was loaded from; behind a proxy that sets `X-Forwarded-Host` and `X-Forwarded-Proto`, it is the proxy's address.
 
 ## Health and metrics
 

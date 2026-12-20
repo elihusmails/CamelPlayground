@@ -50,6 +50,33 @@ class ApiDocsTest {
             .contains("id", "text", "author", "tags", "scrapedAt");
     }
 
+    /**
+     * Swagger UI sends its requests to the document's server. If that is anywhere but
+     * where the page was loaded from (it was http://0.0.0.0), the browser blocks them as
+     * cross-origin. An empty server URL is relative (OpenAPI allows that): Swagger UI
+     * resolves it against the document's own address, so it calls the host it came from.
+     */
+    @Test
+    void givesARelativeServerSoRequestsGoWhereTheDocumentCameFrom() throws Exception {
+        JsonNode api = JsonMapper.builder().build().readTree(get("/api/openapi.json").body());
+
+        assertThat(api.get("servers")).hasSize(1);
+        assertThat(api.at("/servers/0/url").isString()).isTrue();
+        assertThat(api.at("/servers/0/url").asString()).isEmpty();
+    }
+
+    @Test
+    void behindAProxyGivesTheProxysAddress() throws Exception {
+        HttpResponse<String> response = HTTP.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/openapi.json"))
+            .header("X-Forwarded-Host", "playground.example.com")
+            .header("X-Forwarded-Proto", "https")
+            .build(), HttpResponse.BodyHandlers.ofString());
+        JsonNode api = JsonMapper.builder().build().readTree(response.body());
+
+        assertThat(api.at("/servers/0/url").asString()).isEqualTo("https://playground.example.com");
+    }
+
     @Test
     void servesSwaggerUiPointingAtTheDocument() throws Exception {
         HttpResponse<String> page = get("/api-docs.html");
