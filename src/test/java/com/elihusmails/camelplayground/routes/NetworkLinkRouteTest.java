@@ -35,9 +35,11 @@ class NetworkLinkRouteTest {
         Document kml = parse(response.body());
 
         assertThat(texts(kml, "NetworkLink", "name"))
-            .containsExactly("USGS earthquakes", "NWS weather alerts", "NASA FIRMS fires", "International Space Station");
+            .containsExactly("USGS earthquakes", "NWS weather alerts", "NASA FIRMS fires", "International Space Station",
+                "Oneida County 911 incidents", "Oneida County incident alerts",
+                "Oneida County incidents per town per hour");
         assertThat(elements(kml, "Link")).extracting(link -> text(link, "refreshInterval"))
-            .containsExactly("60", "60", "600", "5");
+            .containsExactly("60", "60", "600", "5", "60", "60", "60");
 
         // Each link leads to a KML document that this server serves
         for (Element link : elements(kml, "Link")) {

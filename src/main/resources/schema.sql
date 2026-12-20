@@ -93,3 +93,40 @@ CREATE TABLE IF NOT EXISTS fires (
 );
 CREATE INDEX IF NOT EXISTS ix_fires_acquired_at ON fires (acquired_at);
 CREATE INDEX IF NOT EXISTS ix_fires_position ON fires (latitude, longitude);
+
+-- Open incidents from the Oneida County 911 Center's live activity feed (see
+-- PersistIncidentRoute): a row per incident, deleted when its tombstone arrives
+-- from the compacted incidents topic, as it closes.
+CREATE TABLE IF NOT EXISTS incidents (
+    id            VARCHAR(64)              PRIMARY KEY,
+    sequence_no   VARCHAR(32)              NOT NULL,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL,
+    status        VARCHAR(32),
+    incident_type VARCHAR(128)             NOT NULL,
+    agencies      VARCHAR(512),
+    location      VARCHAR(255),
+    town          VARCHAR(128),
+    category      VARCHAR(16)              NOT NULL,
+    latitude      DOUBLE PRECISION         NOT NULL,
+    longitude     DOUBLE PRECISION         NOT NULL
+);
+
+-- Alerts raised for serious incidents by IncidentAlertRoute, a second consumer group
+-- on the incidents topic. Kept after the incident closes, with when it did.
+CREATE TABLE IF NOT EXISTS incident_alerts (
+    id            VARCHAR(64)              PRIMARY KEY,
+    sequence_no   VARCHAR(32)              NOT NULL,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL,
+    status        VARCHAR(32),
+    incident_type VARCHAR(128)             NOT NULL,
+    agencies      VARCHAR(512),
+    location      VARCHAR(255),
+    town          VARCHAR(128),
+    category      VARCHAR(16)              NOT NULL,
+    latitude      DOUBLE PRECISION         NOT NULL,
+    longitude     DOUBLE PRECISION         NOT NULL,
+    reason        VARCHAR(128)             NOT NULL,
+    raised_at     TIMESTAMP WITH TIME ZONE NOT NULL,
+    ended_at      TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS ix_incident_alerts_raised_at ON incident_alerts (raised_at);

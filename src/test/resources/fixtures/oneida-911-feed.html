@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<!-- A stand-in for the Oneida County 911 Center live activity feed page, for tests.
+     The table markup is copied from the real page (2026-12-20); the incidents are made up:
+     real towns and agencies, invented streets, numbers, times and coordinates.
+     Two rows can not be read: one with no coordinates, one with a single cell. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>911 Center Live Activity Feed</title></head>
+<body>
+<a href="javascript:void(0)" id="refreshNow">Refresh Now</a>
+<table class="w-full standard-table">
+                    <thead>
+                        <tr>
+                            <th class="">Sequence No. Created</th>
+                            <th class="">Status Type</th>
+                            <th class="">Location</th>
+                        </tr>
+                    </thead>
+                    <tbody id="incident-body">
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00041001</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 4:35 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">09E01-CARDIAC ARREST</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">Utica Fire Department</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">PARKWAY EAST, UTICA</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.0841" data-lng="-75.2312" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">PARKWAY EAST, UTICA</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.0841" data-lng="-75.2312" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00041000</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 4:31 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">NOISE COMPLAINT</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">Utica Police Department</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">ELM ST, UTICA</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.0952" data-lng="-75.2471" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">ELM ST, UTICA</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.0952" data-lng="-75.2471" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00024010</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 4:22 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">STRUCTURE FIRE</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">Rome Fire Department, Rome Police Department</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">WEST LIBERTY ST, ROME INSIDE</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.2110" data-lng="-75.4630" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">WEST LIBERTY ST, ROME INSIDE</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.2110" data-lng="-75.4630" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00000530</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 4:10 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">26B01-SICK PERSON</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">Yorkville Fire Department, Kunkel Ambulance</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">MAIN ST, YORKVILLE VILLAGE</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.1129" data-lng="-75.2711" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">MAIN ST, YORKVILLE VILLAGE</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.1129" data-lng="-75.2711" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00016900</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 3:58 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">MVA-PROPERTY DAMAGE</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">New York State Police (Oneida)</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">STATE ROUTE 12, FLOYD</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.2405" data-lng="-75.3312" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">STATE ROUTE 12, FLOYD</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.2405" data-lng="-75.3312" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00016901</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 3:40 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">PROPERTY FOUND/LOST</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">New York State Police (Oneida)</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">UNKNOWN, MARCY</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="" data-lng="" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">UNKNOWN, MARCY</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="" data-lng="" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light">
+        <div class="text-sm md:text-base">2026-00041002</div>
+        <div class="text-sm font-bold md:text-sm">12/20/2026 3:05 pm</div>
+    </td>
+    <td class="align-middle break-words">
+        <div class="text-sm font-bold md:text-base">In Progress</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">ALARM POLICE</div>
+        <div class="mt-2 text-sm md:text-sm md:mt-0">Utica Police Department</div>
+        <div class="mt-2 text-sm md:text-sm md:hidden">BLEECKER ST, UTICA</div>
+            <a href="javascript:void(0);"  class="md:hidden text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.1004" data-lng="-75.2298" >
+                <div class="flex flex-row items-center inline-block mt-2 text-sm md:text-base md:mt-0">
+                    <div class="">View On Map</div>
+                    <div class="ml-2">
+                    </div>
+                </div>
+            </a>
+    </td>
+    <td class="align-middle ext-left">
+        <div class="flex flex-col content-center h-full lg:flex-row">
+            <div class="text-sm lg:text-base">BLEECKER ST, UTICA</div>
+                <a href="javascript:void(0);"  class="text-right lg:grow lg:basis-52 text-deepRed hover:text-primaryBlue viewOnMap" data-lat="43.1004" data-lng="-75.2298" >
+                    <div class="flex flex-row mt-2 text-sm md:text-base md:mt-0">
+                        <div class="grow">View On Map</div>
+                        <div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </td>
+</tr>
+<tr>
+    <td class="align-middle bg-light"><div class="text-sm md:text-base">2026-00099999</div></td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>

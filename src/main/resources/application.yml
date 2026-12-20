@@ -172,6 +172,56 @@ fires:
   retry:
     delay: 1000
 
+incidents:
+  # The Oneida County (NY) 911 Center's live activity feed: a page listing the
+  # incidents in progress. It offers to refresh itself every minute, so it's read
+  # that often. Its robots.txt allows the page but not its /_incidents endpoint.
+  url: https://oneidacountyny.gov/departments/emergency-services/911-center-live-activity-feed/
+  user-agent: CamelPlayground (a learning project)
+  period: 60000
+  delay: 5000
+  enabled: true
+  # Compacted, keyed by incident id: each open incident's latest details, and a
+  # tombstone when it closes. Read by three consumer groups (see IncidentFeedRoute)
+  topic: incidents
+  publish-uri: kafka:${incidents.topic}
+  # Same commit settings as quotes.consume-uri, with a consumer group of its own
+  consume-uri: >-
+    kafka:${incidents.topic}?groupId=camel-playground-incidents&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true
+  dlq-uri: kafka:${incidents.topic}.dlq
+  retry:
+    delay: 1000
+
+incident-alerts:
+  # A second consumer group on the incidents topic, with offsets of its own: it
+  # reads every incident too, without taking any from the persist route's group
+  consume-uri: >-
+    kafka:${incidents.topic}?groupId=camel-playground-incident-alerts&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true
+  dlq-uri: kafka:${incidents.topic}.dlq
+  retry:
+    delay: 1000
+  # Which incidents raise an alert (see IncidentAlertRules). Priority Dispatch
+  # levels, A (least urgent) to E: a medical call's type starts with its code, as
+  # in "09E01-CARDIAC ARREST"...
+  determinants: D,E
+  # ...and, for other types, a regular expression matched against the whole type
+  types: ".*(STRUCTURE FIRE|WORKING FIRE|SHOTS|SHOOTING|STABBING|ROBBERY|ARMED|ENTRAP|HAZMAT|WATER RESCUE|MISSING CHILD|AMBER).*"
+
+incident-counts:
+  # The Kafka Streams application counting incidents per town per hour (see
+  # IncidentCountsTopology). Its application id is its consumer group and the
+  # prefix of its internal topics (repartition and changelog).
+  enabled: true
+  application-id: camel-playground-incident-counts
+  # Where Kafka Streams keeps local files (its stores are in memory, so little)
+  state-dir: ${java.io.tmpdir}/kafka-streams
+  # Output topic: every change to a town's count for an hour, keyed by town and hour
+  topic: incident-counts
+  # An incident created up to this long before the newest one seen still counts in its hour
+  grace: 2h
+  # Hours kept in the store: what /api/incident-counts can show
+  retention: 48h
+
 kafka-topics:
   # Create each topic below on startup if it is missing, and bring its settings up
   # to date if not (see KafkaTopicDeclarer). Compose turns off the broker's own
@@ -213,7 +263,23 @@ kafka-topics:
         "[segment.ms]": "3600000"              # 1 hour
         "[min.cleanable.dirty.ratio]": "0.1"
         "[delete.retention.ms]": "3600000"     # tombstones kept 1 hour after compaction
+    # Incidents: compacted like the weather alerts, so the topic holds the open ones
+    - name: ${incidents.topic}
+      partitions: 3
+      config:
+        "[cleanup.policy]": compact
+        "[segment.ms]": "3600000"              # 1 hour
+        "[min.cleanable.dirty.ratio]": "0.1"
+        "[delete.retention.ms]": "3600000"     # tombstones kept 1 hour after compaction
+    # Kafka Streams' output: kept two days, like its store. Its internal topics
+    # (repartition, changelog) are created by Kafka Streams itself
+    - name: ${incident-counts.topic}
+      partitions: 3
+      config:
+        "[retention.ms]": "172800000"   # 2 days
     # Dead letters are rare and read by people: one partition keeps them in one order
+    - name: ${incidents.topic}.dlq
+      partitions: 1
     - name: ${quotes.topic}.dlq
       partitions: 1
     - name: ${earthquakes.topic}.dlq

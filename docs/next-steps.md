@@ -4,7 +4,11 @@ Ideas for what to build next, each chosen to teach a part of Kafka the playgroun
 doesn't cover yet. Written on 2026-12-19, after the fires, weather alerts and ISS
 feeds were merged (PR #8).
 
-## 1. Kafka Streams or windowed aggregation
+## 1. Kafka Streams or windowed aggregation (done)
+
+Done on 2026-12-20 with the Oneida County 911 incidents: `IncidentCountsTopology`
+counts incidents per town per hour with Kafka Streams, served from its state store
+at `/api/incident-counts`. See "Oneida County 911 incidents" in the README.
 
 Count things over time windows: fires per region per hour, or earthquakes per
 magnitude band per day, written to a new topic and served by the API.
@@ -33,7 +37,10 @@ writing to another commits as one step: either all of it happens or none of it.
   and how this differs from the at-least-once with manual commits the persist
   routes use now.
 
-## 4. A second consumer group on an existing topic
+## 4. A second consumer group on an existing topic (done)
+
+Done on 2026-12-20: `IncidentAlertRoute` reads the `incidents` topic in a group of
+its own, beside `PersistIncidentRoute`, and raises alerts for serious incidents.
 
 Add an independent reader of a topic that's already consumed: for example, an
 alerting route on `earthquakes` that logs or notifies on magnitude 6+, next to

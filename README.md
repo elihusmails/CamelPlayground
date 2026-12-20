@@ -1,14 +1,15 @@
 # CamelPlayground
 
-A learning playground for [Apache Camel](https://camel.apache.org/) and [Kafka](https://kafka.apache.org/) on Spring Boot. Five pipelines run side by side, each with Kafka between fetching and saving:
+A learning playground for [Apache Camel](https://camel.apache.org/) and [Kafka](https://kafka.apache.org/) on Spring Boot. Six pipelines run side by side, each with Kafka between fetching and saving:
 
 - quotes scraped from https://quotes.toscrape.com/
 - earthquakes from the [USGS feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
 - active weather alerts from the [National Weather Service](https://www.weather.gov/documentation/services-web-api)
 - active fires from [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
 - the position of the International Space Station, from [wheretheiss.at](https://wheretheiss.at/)
+- open incidents from the [Oneida County (NY) 911 Center's live activity feed](https://oneidacountyny.gov/departments/emergency-services/911-center-live-activity-feed/), with alerts for serious ones and counts per town per hour from Kafka Streams
 
-The last four are also served to Google Earth as live KML layers. Each one uses Kafka differently, so between them they show most of what Kafka does: see [Learning Kafka here](#learning-kafka-here).
+The last five are also served to Google Earth as live KML layers. Each one uses Kafka differently, so between them they show most of what Kafka does: see [Learning Kafka here](#learning-kafka-here).
 
 ## Stack
 
@@ -52,6 +53,18 @@ GET /api/fires(.kml) -> SELECT within a bounding box -> JSON, or KML            
 timer (5 s) -> HTTP GET ISS position -> JSON -> Kafka "iss-positions" (kept 6 h) (IssPositionRoute)
 Kafka "iss-positions", from the beginning -> in-memory track, no database        (IssTrackRoute)
 GET /api/iss(.kml) -> the track -> JSON, or KML                                   (IssRestRoute)
+
+timer -> HTTP GET the 911 Center's page -> Jsoup parse -> compare with saved incidents
+      -> new or changed: JSON -> Kafka "incidents" (compacted), oldest first
+      -> closed: tombstone (key, null value) -> Kafka "incidents"                (IncidentFeedRoute)
+Kafka "incidents", group 1 -> MERGE, or DELETE on a tombstone                  (PersistIncidentRoute)
+Kafka "incidents", group 2 -> serious? -> log, count, INSERT an alert; mark it ended on a tombstone
+                                                                                 (IncidentAlertRoute)
+Kafka "incidents", Kafka Streams -> first sightings -> group by town (repartition)
+      -> 1-hour windows by creation time -> count -> state store, and Kafka "incident-counts"
+                                                                  (IncidentCounts, IncidentCountsTopology)
+GET /api/incidents(.kml), /api/incident-alerts(.kml) -> SELECT -> JSON, or KML
+GET /api/incident-counts(.kml) -> read the state store (interactive query) -> JSON, or KML
 ```
 
 In each pipeline the two routes only share the topic, so either side can be stopped, restarted or scaled on its own.
@@ -96,6 +109,9 @@ The app serves each layer as KML, which Google Earth reads. The quickest way in 
 | Weather alerts | `/api/weather-alerts.kml` | `/api/weather-alerts/network-link.kml` | every minute, and when the view stops |
 | Fires | `/api/fires.kml` | `/api/fires/network-link.kml` | every 10 minutes, and when the view stops |
 | ISS | `/api/iss.kml` | `/api/iss/network-link.kml` | every 5 seconds |
+| 911 incidents | `/api/incidents.kml` | `/api/incidents/network-link.kml` | every minute, and when the view stops |
+| 911 incident alerts | `/api/incident-alerts.kml` | `/api/incident-alerts/network-link.kml` | every minute, and when the view stops |
+| 911 incidents per town per hour | `/api/incident-counts.kml` | `/api/incident-counts/network-link.kml` | every minute |
 
 Every layer has one folder per band (of magnitude, severity, or fire radiative power), so the Places panel works as the legend and a band can be switched off. Every placemark has a time, so Google Earth's time slider can play the day back. Taking the earthquakes as the example:
 
@@ -129,6 +145,20 @@ Every 5 seconds the position route asks wheretheiss.at where the ISS is, and pub
 
 (open-notify.org, the other well-known ISS API, was about 60° of longitude off when this was written; wheretheiss.at matched a propagation of the ISS's published orbit to a tenth of a degree.)
 
+### Oneida County 911 incidents
+
+Every minute, as often as the page offers to refresh itself, the feed route GETs the Oneida County 911 Center's [live activity feed](https://oneidacountyny.gov/departments/emergency-services/911-center-live-activity-feed/) and reads its table of incidents in progress with Jsoup: sequence number, time, status, type, agencies sent, and a location with the latitude and longitude the page's own map uses. The town is the part of the location after its last comma. Each incident gets a category, from its [Priority Dispatch](https://en.wikipedia.org/wiki/Medical_Priority_Dispatch_System) code when its type starts with one (`09E01-CARDIAC ARREST` is medical; protocols 51 to 81 are fire) and otherwise from the first agency sent. The id is the sequence number and the creation time together, because sequence numbers are per agency.
+
+Then it works like the weather alerts: new incidents, and saved ones whose details changed (another agency sent, say), go to the compacted `incidents` topic, and incidents no longer listed go as tombstones. New ones are published oldest first, so Kafka Streams sees time move forward. Only the page is fetched: the site's `robots.txt` asks automated clients to keep away from the `/_incidents` endpoint behind it.
+
+Three consumer groups read the topic, each with offsets of its own:
+
+- **`camel-playground-incidents`** (`PersistIncidentRoute`) keeps the `incidents` table, the open incidents.
+- **`camel-playground-incident-alerts`** (`IncidentAlertRoute`) raises an alert for a serious incident: Priority Dispatch level D or E, or a type such as a structure fire or shooting (`incident-alerts.determinants` and `.types`). It logs the alert at WARN, counts it in `incident.alerts.raised`, and inserts it into `incident_alerts`, which keeps it after the incident closes and marks when it did. This is the second consumer group on an existing topic: it reads every message the persist route reads, without taking any from it.
+- **`camel-playground-incident-counts`**, a **Kafka Streams** application (`IncidentCountsTopology`, run by `IncidentCounts`), counts incidents per town in one-hour windows by when each was created, not when it arrived. A state store of incidents already counted stops one being counted twice when it is published again with new details. Grouping by town re-keys the stream, so Kafka Streams writes it through a **repartition topic**; the counts live in a window **state store**, backed by a **changelog topic** that rebuilds it after a restart. Every change to a count also goes to the `incident-counts` topic. `/api/incident-counts` reads the store directly (an **interactive query**), so the counts are never in Postgres. An incident created more than two hours (`incident-counts.grace`) before the newest one seen is too late to count.
+
+The page is public, but it is about real people's emergencies: keep what the app saves on your machine, and don't publish the data or the layers. The test fixtures use the page's real markup with made-up incidents.
+
 ## Learning Kafka here
 
 If you know RabbitMQ, the biggest difference is that a Kafka topic is a **log**, not a queue. Consuming a message does not remove it: every consumer keeps its own position (its **offset**) in the log, and messages stay until the topic's retention or compaction removes them. Most of what follows comes from that. Here is where the project uses each idea:
@@ -146,6 +176,11 @@ If you know RabbitMQ, the biggest difference is that a Kafka topic is a **log**,
 | **Batching** and **compression** | `FireFeedRoute` sends a fetch's detections as one batch; `fires.publish-uri` sets `lingerMs`, `producerBatchSize` and `compressionCodec=zstd` | Publisher confirms in batches; no built-in compression |
 | **Idempotence** at the consumer | Every persist route's MERGE makes a repeated message harmless, as at-least-once delivery requires | The same: redeliveries happen there too |
 | **Dead-letter topics** | `*.dlq`, written by `DeadLetterRoute`, with headers saying why | Dead-letter exchanges, which the broker handles for you |
+| **A second consumer group** on a topic | `IncidentAlertRoute` reads `incidents` in a group of its own, beside the persist route's: both get every message, each at its own offsets. A new group with `autoOffsetReset=earliest` starts from the oldest message the topic still holds | A second queue bound to the exchange; but a queue only gets messages published after it was bound |
+| **Kafka Streams** and **windows** | `IncidentCountsTopology` counts incidents per town in one-hour tumbling windows by event time (a `TimestampExtractor` reads the incident's creation time), with a grace period for late ones | No equivalent: RabbitMQ Streams can replay, but processing is up to you |
+| **State stores** and **changelog topics** | The counts and the incidents already counted are in state stores; Kafka Streams writes every change to a compacted changelog topic and rebuilds the stores from it after a restart | No equivalent |
+| **Repartitioning** | `groupBy(town)` changes the key, so Kafka Streams sends the stream through an internal `...-by-town-repartition` topic, so that each town's incidents meet on one partition | No equivalent |
+| **Interactive queries** | `/api/incident-counts` reads the window store from the running app (`streams.store(...)`), and answers 503 while it rebalances | No equivalent |
 
 ### Things to try
 
@@ -168,6 +203,24 @@ $K/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group camel-play
 docker compose start app
 ```
 
+The incidents topic has three consumer groups on it. Compare them, then replay just the alerts group: the alerts route goes back over every incident the compacted topic still holds, and its insert-only MERGE raises nothing twice:
+
+```bash
+K="docker compose exec kafka /opt/kafka/bin"
+for g in camel-playground-incidents camel-playground-incident-alerts camel-playground-incident-counts; do
+  $K/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group $g
+done
+# Kafka Streams' internal topics: the repartition topic and the stores' changelogs
+$K/kafka-topics.sh --bootstrap-server localhost:9092 --list | grep incident-counts
+# Every change to a count, keyed by town and hour
+$K/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic incident-counts --from-beginning \
+  --property print.key=true --property key.separator=' => '
+docker compose stop app
+$K/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group camel-playground-incident-alerts \
+  --topic incidents --reset-offsets --to-earliest --execute
+docker compose start app
+```
+
 To see a consumer group share its partitions, run a second instance of the app on your machine beside the one in compose (it uses compose's Kafka and Postgres on localhost): `./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8090`. In Kafka UI, each group's partitions are then split between two members, and moved back when you stop it (a **rebalance**). The ISS groups are the exception: each instance has its own, and reads every position.
 
 ## REST API
@@ -187,6 +240,12 @@ http://localhost:8080/ lists every endpoint below, with example requests to clic
 | `GET /api/fires.kml`, `/api/fires/network-link.kml` | The same as KML, and its network link |
 | `GET /api/iss` | The ISS's current position and its track over the last orbit, oldest first |
 | `GET /api/iss.kml`, `/api/iss/network-link.kml` | The same as KML, and its network link |
+| `GET /api/incidents` | Open Oneida County 911 incidents, newest first. Optional `bbox`, `category` (`POLICE`, `FIRE`, `MEDICAL` or `OTHER`) and `limit` (1–1000, default 500) |
+| `GET /api/incidents.kml`, `/api/incidents/network-link.kml` | The same as KML, a folder per category, and its network link |
+| `GET /api/incident-alerts` | Alerts raised for serious incidents, newest first, open or closed. Optional `bbox`, `hours` (1–168, default 24) and `limit` (1–1000, default 500) |
+| `GET /api/incident-alerts.kml`, `/api/incident-alerts/network-link.kml` | The same as KML, open and closed in two folders, and its network link |
+| `GET /api/incident-counts` | Incidents per town per hour from the Kafka Streams state store, newest hour first. Optional `hours` (1–48, default 24) and `town` (case ignored). 503 while Kafka Streams is starting |
+| `GET /api/incident-counts.kml`, `/api/incident-counts/network-link.kml` | The same as KML, a circle per town sized by its count and a folder per hour, and its network link |
 | `GET /api/network-link.kml` | One network link for each layer |
 
 ```json
@@ -249,7 +308,7 @@ The data source and dashboard are provisioned from `monitoring/grafana/`. Edits 
 
 - **JDK 25** to build and test. The Maven Wrapper downloads Maven, but not a JDK.
 - **Docker** for the integration tests (Testcontainers), for `docker compose`, and to build the image.
-- Internet access for the app itself, which scrapes https://quotes.toscrape.com/ and fetches from earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov and api.wheretheiss.at. The tests call none of them.
+- Internet access for the app itself, which scrapes https://quotes.toscrape.com/ and fetches from earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov, api.wheretheiss.at and oneidacountyny.gov. The tests call none of them.
 - **Google Earth Pro**, to see the earthquakes on the globe (optional).
 
 ## Build and test
@@ -293,7 +352,7 @@ docker compose down -v      # ...and delete the Postgres volume: everything save
 | Service | From your machine |
 |---|---|
 | Front page | http://localhost:8080/: what the project is, and every URL below with what it does |
-| REST API | http://localhost:8080/api/ (`quotes`, `earthquakes`, `weather-alerts`, `fires`, `iss`, each map layer also as `.kml`) |
+| REST API | http://localhost:8080/api/ (`quotes`, `earthquakes`, `weather-alerts`, `fires`, `iss`, `incidents`, `incident-alerts`, `incident-counts`, each map layer also as `.kml`) |
 | Swagger UI | http://localhost:8080/api-docs.html (or `/swagger-ui.html`, which redirects there) |
 | Actuator | http://localhost:8080/actuator/health, `/actuator/prometheus` |
 | Google Earth network links | http://localhost:8080/api/network-link.kml (every layer) |
@@ -403,6 +462,14 @@ Settings live in `src/main/resources/application.yml`. Any of them can be overri
 | `iss.url`, `.period`, `.delay`, `.enabled` | `ISS_URL`, ... | wheretheiss.at, `5000`, `5000`, `true` | Where and how often to ask for the ISS's position; wheretheiss.at asks for no more than one request a second |
 | `iss.track-minutes` | `ISS_TRACK_MINUTES` | `95` | How much of the track to show: about one orbit |
 | `iss.topic`, `.publish-uri`, `.consume-uri` | `ISS_TOPIC`, ... | `iss-positions`, ... | The consume URI gives each instance a group of its own and reads from the beginning |
+| `incidents.url`, `.user-agent` | `INCIDENTS_URL`, ... | the 911 Center's page, `CamelPlayground (a learning project)` | The page to read, and who is asking |
+| `incidents.period`, `.delay`, `.enabled` | `INCIDENTS_PERIOD`, ... | `60000`, `5000`, `true` | As for earthquakes; the page refreshes itself every minute |
+| `incidents.topic`, `.publish-uri`, `.consume-uri`, `.dlq-uri`, `.retry.delay` | `INCIDENTS_TOPIC`, ... | `incidents`, ... | As for weather alerts; the topic is compacted |
+| `incident-alerts.consume-uri`, `.dlq-uri`, `.retry.delay` | `INCIDENT_ALERTS_CONSUME_URI`, ... | the incidents topic, in a group of its own | The alert route's consumer |
+| `incident-alerts.determinants`, `.types` | `INCIDENT_ALERTS_DETERMINANTS`, ... | `D,E`, a pattern of serious types | Which incidents raise an alert: Priority Dispatch levels, and a regular expression matched against the whole type |
+| `incident-counts.enabled` | `INCIDENT_COUNTS_ENABLED` | `true` | Run the Kafka Streams counts (off in unit tests: the counts endpoints then answer with none) |
+| `incident-counts.application-id`, `.state-dir` | `INCIDENT_COUNTS_APPLICATION_ID`, ... | `camel-playground-incident-counts`, a temp folder | Kafka Streams' group id and internal topic prefix, and its local files |
+| `incident-counts.topic`, `.grace`, `.retention` | `INCIDENT_COUNTS_TOPIC`, ... | `incident-counts`, `2h`, `48h` | Where every change to a count goes; how late an incident still counts; how many hours the store keeps |
 | `kafka-topics.declare` | `KAFKA_TOPICS_DECLARE` | `true` | Create the topics, or bring their settings up to date, on startup |
 | `kafka-topics.replication-factor` | `KAFKA_TOPICS_REPLICATIONFACTOR` | `1` | Copies of each partition: 1 for compose's single broker, 3 on a real cluster |
 | `kafka-topics.topics` | (in `application.yml`) | every topic | Each topic's name, partitions and settings |
@@ -417,10 +484,10 @@ The unit tests override some of these (H2 instead of Postgres, `direct:` instead
 So far the app only runs on your machine with `docker compose`. CI builds the image on every push but does not push it to a registry, and there are no deployment manifests. To run it somewhere else:
 
 - **Image:** build it with `docker build -t camel-playground .`, or push the one CI builds by adding a registry login and `push: true` to the `docker` job in `.github/workflows/ci.yml`. The image runs as a non-root user, listens on 8080 and sizes its heap from the container's memory limit (`-XX:MaxRAMPercentage=75`).
-- **Needs:** Postgres (any recent version: the tables are created on startup) and Kafka. The app declares its topics on startup, so its Kafka user needs permission to create topics and change their settings; otherwise create them first, as listed in `kafka-topics` in `application.yml`, and set `KAFKA_TOPICS_DECLARE=false`. Set `KAFKA_TOPICS_REPLICATIONFACTOR=3` on a cluster of three or more brokers. Outbound HTTPS to quotes.toscrape.com, earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov and api.wheretheiss.at.
+- **Needs:** Postgres (any recent version: the tables are created on startup) and Kafka. The app declares its topics on startup, so its Kafka user needs permission to create topics and change their settings; otherwise create them first, as listed in `kafka-topics` in `application.yml`, and set `KAFKA_TOPICS_DECLARE=false`. Set `KAFKA_TOPICS_REPLICATIONFACTOR=3` on a cluster of three or more brokers. Outbound HTTPS to quotes.toscrape.com, earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov, api.wheretheiss.at and oneidacountyny.gov.
 - **Set:** `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` and `CAMEL_COMPONENT_KAFKA_BROKERS`, at least.
 - **Health checks:** `/actuator/health/liveness` and `/actuator/health/readiness` for an orchestrator's probes; `/actuator/health` for the full picture.
-- **More than one instance:** every instance consumes from the same Kafka group, so they share the topic's partitions (3, as declared) and each quote is saved once. Every instance also scrapes the whole site. The shared idempotent repository still publishes each quote once (if two instances race on a quote, one adds its key and the other sees a duplicate), but to fetch the site only once, set `SCRAPER_ENABLED=false` on all but one. The same goes for each feed (`EARTHQUAKES_ENABLED`, `WEATHER_ALERTS_ENABLED`, `FIRES_ENABLED`, `ISS_ENABLED`). The fires' repository is in memory, one per instance, so without that each instance would publish every detection (the MERGE would still save each once). The ISS track is the exception: every instance reads every position, as its consumer group is its own.
+- **More than one instance:** every instance consumes from the same Kafka group, so they share the topic's partitions (3, as declared) and each quote is saved once. Every instance also scrapes the whole site. The shared idempotent repository still publishes each quote once (if two instances race on a quote, one adds its key and the other sees a duplicate), but to fetch the site only once, set `SCRAPER_ENABLED=false` on all but one. The same goes for each feed (`EARTHQUAKES_ENABLED`, `WEATHER_ALERTS_ENABLED`, `FIRES_ENABLED`, `ISS_ENABLED`, `INCIDENTS_ENABLED`). The fires' repository is in memory, one per instance, so without that each instance would publish every detection (the MERGE would still save each once). The ISS track is the exception: every instance reads every position, as its consumer group is its own. The incident counts' Kafka Streams instances share the work too, each holding the counts of some partitions, so with more than one instance `/api/incident-counts` shows only the towns whose counts are on the instance that answers; serving them all would take querying the other instances.
 - **Before it leaves your machine:** the passwords in `application.yml` and `docker-compose.yml` (Postgres `camel`/`camel`, Grafana `admin`/`admin`) are local defaults; replace them with secrets. The API and actuator have no authentication, and `/actuator/health` shows details of every check, so keep them off the public internet or put them behind a gateway.
 
 ## Layout
@@ -441,6 +508,7 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `routes/WeatherAlertFeedRoute`, `routes/PersistWeatherAlertRoute`, `routes/WeatherAlertsRestRoute` – the weather alerts: fetch and compare, publish alerts and tombstones; MERGE or DELETE; the API. `weather/` has the record, the parser, `WeatherZones` (the zone outlines, kept in memory and Postgres), the query, the severity scale and the KML model.
 - `routes/FireFeedRoute`, `routes/PersistFireRoute`, `routes/FirePurgeRoute`, `routes/FiresRestRoute` – the fires: fetch and batch-publish; save with three consumers; delete old ones; the API. `fires/` has the record, the CSV parser, the in-memory `publishedFires` repository, the query and the KML model.
 - `routes/IssPositionRoute`, `routes/IssTrackRoute`, `routes/IssRestRoute` – the ISS: fetch and publish; replay into `iss/IssTrack`; the API and KML.
+- `routes/IncidentFeedRoute`, `routes/PersistIncidentRoute`, `routes/IncidentAlertRoute`, `routes/IncidentsRestRoute`, `routes/IncidentAlertsRestRoute`, `routes/IncidentCountsRestRoute` – the 911 incidents: read the page and publish; save; raise alerts in a second consumer group; the APIs. `incidents/` has the record, the page parser, the categories and alert rules, the Kafka Streams topology (`IncidentCountsTopology`) and its lifecycle and queries (`IncidentCounts`), and the KML models.
 - `routes/NetworkLinkRoute` – `/api/network-link.kml`, every layer's network link in one file.
 - `geo/` – shared by the map layers: `BoundingBox` and `QueryParameters` (parsing), `GeoJson` and `Areas` (areas with JTS), `Kml` and `NetworkLinks` (KML helpers and the network-link model). `db/SqlValues` converts timestamps and numbers for SQL.
 - `templates/*.kml.ftlx` – the FreeMarker templates of every KML document.
@@ -460,7 +528,9 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `IssPositionParserTest`, `IssTrackTest`, `WeatherAlertParserTest`, `AreasTest`, `FireFeedParserTest` – plain JUnit tests of the new parsers, the track, and the geometry (on two real, adjacent NWS zones).
 - `IssRoutesTest`, `WeatherAlertRoutesTest`, `FireRoutesTest` – each pipeline's routes together, the outside service faked: the track served over HTTP; zones fetched once and kept across a restart, a tombstone deleting an ended alert; a fetch published as one batch of records, then only the new ones, and old detections purged.
 - `WeatherAlertsRestRouteTest`, `FiresRestRouteTest`, `NetworkLinkRouteTest` – the endpoints over HTTP; the last follows every layer's link to its KML.
-- `GeoFeedsStreamingIT` – on real Kafka and Postgres: the topics as declared (compaction, retention, partitions), a tombstone through the compacted topic, a batch of fires spread over partitions and saved by three consumers, and the ISS track rebuilt by replaying its topic.
+- `IncidentPageParserTest`, `IncidentAlertRulesTest`, `IncidentCountsTopologyTest` – the page parser on a fixture of made-up incidents in the page's markup; which incidents raise alerts; the Kafka Streams topology on `TopologyTestDriver` (no broker): windows by creation time, the mean position, an incident counted once however often it is published, late ones dropped.
+- `IncidentRoutesTest`, `IncidentsRestRoutesTest` – the incident routes together, each published message handed to both consumers as two groups would get it; the three layers' endpoints over HTTP.
+- `GeoFeedsStreamingIT` – on real Kafka and Postgres: the topics as declared (compaction, retention, partitions), a tombstone through the compacted topic, a batch of fires spread over partitions and saved by three consumers, the ISS track rebuilt by replaying its topic, and the incidents saved, alerted and counted by three consumer groups, one of them Kafka Streams.
 - `EarthquakesStreamingIT` – on real Kafka and Postgres: the saved feed through both earthquake routes, a revision replacing a saved event while a late, older copy changes nothing, then the counters and bounding-box queries for JSON and KML.
 - `QuotesRedeliveryIT` – on real Kafka and Postgres: a simulated database outage is retried until the quote is saved, while a non-JSON message and a quote Postgres rejects end up on the DLQ topic, without blocking the messages behind them.
 
