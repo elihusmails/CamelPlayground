@@ -107,11 +107,16 @@
 
   <section id="monitoring">
     <h2>Monitoring and management</h2>
-    <p class="section-note">These run beside the app when it is started with <code>docker compose up</code>.
-      The links point at the same host as this page.</p>
+    <p class="section-note">The app's health, then the services that run beside it when it is started
+      with <code>docker compose up</code>. The links point at the same host as this page.</p>
     <table>
       <thead><tr><th>URL</th><th>What it does</th></tr></thead>
       <tbody>
+        <tr>
+          <td class="url"><a href="/actuator/health">App health, /actuator/health</a></td>
+          <td>Whether the app and everything it depends on are up: Postgres, disk, the Camel context and
+            every route and Kafka consumer, each with its own status. Answers 503 if any of them is down.</td>
+        </tr>
         <tr>
           <td class="url"><a data-port="8081" href="http://localhost:8081/">Kafka UI, port 8081</a></td>
           <td>Browse the Kafka topics and their messages, partitions and settings, and each consumer group's
