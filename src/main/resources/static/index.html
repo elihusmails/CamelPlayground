@@ -100,23 +100,60 @@
       <a href="#api">REST API</a>
       <a href="#google-earth">Google Earth</a>
       <a href="#docs">API docs</a>
-      <a href="#health">Health and metrics</a>
       <a href="https://github.com/elihusmails/CamelPlayground">Source on GitHub</a>
     </nav>
   </header>
 
   <section id="monitoring">
     <h2>Monitoring and management</h2>
-    <p class="section-note">The app's health, then the services that run beside it when it is started
-      with <code>docker compose up</code>. The links point at the same host as this page.</p>
+    <p class="section-note">The app's own health and metrics, from Spring Boot Actuator, then the services
+      that run beside it when it is started with <code>docker compose up</code>: Prometheus scrapes the
+      metrics, and Grafana charts them.</p>
+
+    <h3>The app</h3>
     <table>
       <thead><tr><th>URL</th><th>What it does</th></tr></thead>
       <tbody>
         <tr>
-          <td class="url"><a href="/actuator/health">App health, /actuator/health</a></td>
+          <td class="url"><a href="/actuator/health">/actuator/health</a></td>
           <td>Whether the app and everything it depends on are up: Postgres, disk, the Camel context and
             every route and Kafka consumer, each with its own status. Answers 503 if any of them is down.</td>
         </tr>
+        <tr>
+          <td class="url"><a href="/actuator/health/readiness">/actuator/health/readiness</a></td>
+          <td>Whether the app has started and is ready for requests, leaving out Postgres and Kafka.
+            The Docker image's <code>HEALTHCHECK</code> calls it.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/health/liveness">/actuator/health/liveness</a></td>
+          <td>Whether the app is running (what a Kubernetes liveness probe would call).</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/prometheus">/actuator/prometheus</a></td>
+          <td>Every metric in Prometheus format: Camel's route metrics, and the pipelines' own counters such as
+            <code>quotes_published_total</code> and <code>earthquakes_saved_total</code>.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/metrics">/actuator/metrics</a></td>
+          <td>The names of every metric. Add one to the URL, as in
+            <a href="/actuator/metrics/quotes.published"><code>/actuator/metrics/quotes.published</code></a>, to see its value as JSON.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/camelroutes">/actuator/camelroutes</a></td>
+          <td>Camel's routes and their state.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator">/actuator</a></td>
+          <td>A list of all the actuator endpoints in this table.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Beside the app, in docker compose</h3>
+    <p class="section-note">These links point at the same host as this page.</p>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
         <tr>
           <td class="url"><a data-port="8081" href="http://localhost:8081/">Kafka UI, port 8081</a></td>
           <td>Browse the Kafka topics and their messages, partitions and settings, and each consumer group's
@@ -331,48 +368,6 @@
         <tr>
           <td class="url"><a href="/api/openapi.json">/api/openapi.json</a></td>
           <td>The API described as an OpenAPI 3 document, for Swagger UI and other tools.</td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
-
-  <section id="health">
-    <h2>Health and metrics</h2>
-    <p class="section-note">Spring Boot Actuator. Prometheus scrapes the metrics, and Grafana charts them.</p>
-    <table>
-      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr>
-          <td class="url"><a href="/actuator/health">/actuator/health</a></td>
-          <td>Overall status, plus Postgres, disk and each Camel check: the context, every route and
-            consumer, including the Kafka consumers.</td>
-        </tr>
-        <tr>
-          <td class="url"><a href="/actuator/health/readiness">/actuator/health/readiness</a></td>
-          <td>Whether the app has started and is ready for requests, leaving out Postgres and Kafka.
-            The Docker image's <code>HEALTHCHECK</code> calls it.</td>
-        </tr>
-        <tr>
-          <td class="url"><a href="/actuator/health/liveness">/actuator/health/liveness</a></td>
-          <td>Whether the app is running (what a Kubernetes liveness probe would call).</td>
-        </tr>
-        <tr>
-          <td class="url"><a href="/actuator/prometheus">/actuator/prometheus</a></td>
-          <td>Every metric in Prometheus format: Camel's route metrics, and the pipelines' own counters such as
-            <code>quotes_published_total</code> and <code>earthquakes_saved_total</code>.</td>
-        </tr>
-        <tr>
-          <td class="url"><a href="/actuator/metrics">/actuator/metrics</a></td>
-          <td>The names of every metric. Add one to the URL, as in
-            <a href="/actuator/metrics/quotes.published"><code>/actuator/metrics/quotes.published</code></a>, to see its value as JSON.</td>
-        </tr>
-        <tr>
-          <td class="url"><a href="/actuator/camelroutes">/actuator/camelroutes</a></td>
-          <td>Camel's routes and their state.</td>
-        </tr>
-        <tr>
-          <td class="url"><a href="/actuator">/actuator</a></td>
-          <td>A list of all the actuator endpoints above.</td>
         </tr>
       </tbody>
     </table>
