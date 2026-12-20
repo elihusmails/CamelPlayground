@@ -16,7 +16,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The OpenAPI document Camel generates from the REST DSL, and the Swagger UI page
- * that shows it. Same configuration as QuotesRestRouteTest, so they share a context.
+ * that shows it, at /api-docs.html or by redirect from /swagger-ui.html. Same
+ * configuration as QuotesRestRouteTest, so they share a context.
  */
 @CamelSpringBootTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -58,6 +59,16 @@ class ApiDocsTest {
         // The page's scripts and styles, from the webjar without a version in the URL
         assertThat(get("/webjars/swagger-ui/swagger-ui-bundle.js").statusCode()).isEqualTo(200);
         assertThat(get("/webjars/swagger-ui/swagger-ui.css").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void swaggerUiHtmlRedirectsToThePage() throws Exception {
+        // The client does not follow redirects, so this is the redirect itself
+        HttpResponse<String> redirect = get("/swagger-ui.html");
+
+        assertThat(redirect.statusCode()).isEqualTo(302);
+        assertThat(redirect.headers().firstValue("Location")).hasValueSatisfying(
+            location -> assertThat(location).endsWith("/api-docs.html"));
     }
 
     private HttpResponse<String> get(String path) throws Exception {

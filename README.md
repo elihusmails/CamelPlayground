@@ -201,7 +201,7 @@ To see a consumer group share its partitions, run a second instance of the app o
 
 Bad parameters get a 400. Errors come back as JSON too (`{"error": "..."}`), and as plain text from the KML endpoints.
 
-The same REST DSL declarations describe the API: camel-openapi-java serves an OpenAPI 3 document at `/api/openapi.json`, and **http://localhost:8080/api-docs.html** shows it in Swagger UI (from the `swagger-ui` webjar), where you can try each request.
+The same REST DSL declarations describe the API: camel-openapi-java serves an OpenAPI 3 document at `/api/openapi.json`, and **http://localhost:8080/api-docs.html** shows it in Swagger UI (from the `swagger-ui` webjar), where you can try each request. `/swagger-ui.html` redirects there.
 
 ## Health and metrics
 
@@ -273,7 +273,9 @@ docker compose down -v      # ...and delete the Postgres volume: everything save
 
 | Service | From your machine |
 |---|---|
-| REST API, Swagger UI, actuator | http://localhost:8080 (`/api/quotes`, `/api/earthquakes`, `/api-docs.html`, `/actuator/health`) |
+| REST API | http://localhost:8080/api/ (`quotes`, `earthquakes`, `weather-alerts`, `fires`, `iss`, each map layer also as `.kml`) |
+| Swagger UI | http://localhost:8080/api-docs.html (or `/swagger-ui.html`, which redirects there) |
+| Actuator | http://localhost:8080/actuator/health, `/actuator/prometheus` |
 | Google Earth network links | http://localhost:8080/api/network-link.kml (every layer) |
 | Kafka UI | http://localhost:8081 |
 | Grafana | http://localhost:3000 |
@@ -413,7 +415,7 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `EarthquakesRestRouteTest` – the earthquakes API over HTTP: bounding boxes (including across the antimeridian), the KML parsed back as XML, and the network link, followed to the KML it points at.
 - `ScrapeQuotesRouteTest`, `PersistQuoteRouteTest` – AdviceWith + mock endpoint tests of each route on its own: paging through a saved two-page site (`Fixtures.pageAt`), dedupe across scrapes, and each kind of failure (dead-lettered, retried, or handed back to Kafka). Unit tests swap Kafka for `direct:quotes`, the DLQ for `mock:dead-letter` and Postgres for in-memory H2 (see `src/test/resources/config/application.yml`), and never call the real site. H2 has no `INSERT ... ON CONFLICT`, so real inserts are only tested in the ITs.
 - `QuotesRestRouteTest`, `ApiDocsTest`, `ObservabilityTest` – start the embedded server on a random port and call the API, its OpenAPI document and Swagger UI, and the actuator endpoints over HTTP.
-- `static/api-docs.html` – the Swagger UI page.
+- `static/api-docs.html` – the Swagger UI page; `WebConfiguration` redirects `/swagger-ui.html` to it.
 - `monitoring/` – Prometheus's scrape config, and Grafana's provisioned data source and dashboard.
 - `QuotesStreamingIT` – Testcontainers starts a real Kafka and Postgres; runs the whole scrape → Kafka → save flow twice, waits for the consumer with a `NotifyBuilder`, checks each quote is published and saved once, then checks the counters and calls the REST API against Postgres.
 - `IssPositionParserTest`, `IssTrackTest`, `WeatherAlertParserTest`, `AreasTest`, `FireFeedParserTest` – plain JUnit tests of the new parsers, the track, and the geometry (on two real, adjacent NWS zones).
