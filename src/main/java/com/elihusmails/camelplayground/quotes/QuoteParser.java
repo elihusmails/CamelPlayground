@@ -31,9 +31,11 @@ public class QuoteParser {
         return next == null ? null : next.absUrl("href");
     }
 
+    // expectFirst, not selectFirst: if the site's markup changes, fail with a
+    // message naming the missing element instead of a bare NullPointerException
     private static Quote toQuote(Element div) {
-        String text = stripCurlyQuotes(div.selectFirst("span.text").text());
-        String author = div.selectFirst("small.author").text();
+        String text = stripCurlyQuotes(div.expectFirst("span.text").text());
+        String author = div.expectFirst("small.author").text();
         List<String> tags = div.select("a.tag").eachText();
         return new Quote(text, author, tags);
     }
