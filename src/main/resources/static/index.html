@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<!-- The app's front page, at http://localhost:8080/ (Spring Boot serves
+     static/index.html at /). It describes the project and lists every URL the
+     app and its docker compose services expose.
+     IndexPageTest checks that every path in /api/openapi.json is listed here,
+     and that every link to the app answers, so a new endpoint fails the build
+     until it is added. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CamelPlayground</title>
+  <style>
+    :root {
+      --bg: #fbfaf7; --surface: #ffffff; --text: #1d1f23; --muted: #5d636e;
+      --border: #e3e1da; --accent: #b4531c; --accent-soft: #f6e8de; --code-bg: #f1efe9;
+      --ok: #2c7a4b; --bad: #b3261e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #16171a; --surface: #1e2024; --text: #e8e6e1; --muted: #a2a7b0;
+        --border: #33363c; --accent: #f0915a; --accent-soft: #3a2a20; --code-bg: #26292e;
+        --ok: #6fcf97; --bad: #f2867e;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 1040px; margin: 0 auto; padding: 48px 24px 80px; }
+    header { margin-bottom: 40px; }
+    h1 { font-size: 2.2rem; margin: 0 0 8px; letter-spacing: -0.02em; }
+    h2 { font-size: 1.35rem; margin: 48px 0 6px; padding-top: 8px; }
+    h3 { font-size: 1.05rem; margin: 28px 0 8px; }
+    p { margin: 0 0 12px; max-width: 72ch; }
+    .lede { font-size: 1.12rem; color: var(--muted); }
+    .section-note { color: var(--muted); margin-bottom: 16px; }
+    a { color: var(--accent); text-underline-offset: 2px; }
+    code { font: 0.88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+           background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+    nav a { text-decoration: none; padding: 5px 12px; border: 1px solid var(--border);
+            border-radius: 999px; background: var(--surface); font-size: 0.92rem; }
+    nav a:hover { border-color: var(--accent); }
+    .status { display: inline-flex; align-items: center; gap: 8px; font-size: 0.92rem;
+              color: var(--muted); margin-top: 14px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+    .status.up .dot { background: var(--ok); }
+    .status.down .dot { background: var(--bad); }
+
+    .pipelines { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+                 gap: 14px; margin-top: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px 18px; }
+    .card h3 { margin: 0 0 6px; }
+    .card p { font-size: 0.94rem; margin: 0 0 8px; }
+    .flow { font: 0.82rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            color: var(--muted); }
+    .flow b { color: var(--text); font-weight: 600; }
+    .kafka { font-size: 0.9rem; border-top: 1px solid var(--border); padding-top: 8px;
+             margin-top: 10px; color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+            font-size: 0.94rem; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 14px;
+             border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: none; }
+    th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em;
+         color: var(--muted); background: var(--code-bg); font-weight: 600; }
+    td.url { width: 34%; }
+    td.url a { font: 0.88rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+               word-break: break-all; }
+    .try { display: block; margin-top: 4px; font-size: 0.82rem; }
+    .params { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .tag { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 1px 7px;
+           border-radius: 4px; background: var(--accent-soft); color: var(--accent);
+           margin-left: 6px; vertical-align: 1px; }
+    footer { margin-top: 56px; color: var(--muted); font-size: 0.9rem; }
+    @media (max-width: 640px) {
+      td.url { width: auto; }
+      th:nth-child(2), td:nth-child(2) { min-width: 50%; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CamelPlayground</h1>
+    <p class="lede">A learning playground for <a href="https://camel.apache.org/">Apache Camel</a>
+      and <a href="https://kafka.apache.org/">Kafka</a> on Spring Boot. Five pipelines run side by
+      side: each fetches public data, publishes it to a Kafka topic, and a separate route reads the
+      topic and saves it to Postgres. A REST API serves what was saved, as JSON and as live KML
+      layers for Google Earth.</p>
+    <div class="status" id="status"><span class="dot"></span><span id="status-text">Checking the app…</span></div>
+    <nav>
+      <a href="#pipelines">Pipelines</a>
+      <a href="#api">REST API</a>
+      <a href="#google-earth">Google Earth</a>
+      <a href="#docs">API docs</a>
+      <a href="#health">Health and metrics</a>
+      <a href="#services">Other services</a>
+      <a href="https://github.com/elihusmails/CamelPlayground">Source on GitHub</a>
+    </nav>
+  </header>
+
+  <section id="pipelines">
+    <h2>The pipelines</h2>
+    <p class="section-note">Each one uses Kafka differently, so between them they show most of what Kafka does.</p>
+    <div class="pipelines">
+      <div class="card">
+        <h3>Quotes</h3>
+        <p>Scrapes every page of <a href="https://quotes.toscrape.com/">quotes.toscrape.com</a> each minute.</p>
+        <div class="flow">scrape → <b>quotes</b> topic → Postgres</div>
+        <div class="kafka">Keyed by author, so one author's quotes stay in order. An idempotent consumer
+          in Postgres publishes each quote once, even across restarts; failures go to a dead-letter topic.</div>
+      </div>
+      <div class="card">
+        <h3>Earthquakes</h3>
+        <p>The <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php">USGS feed</a> of the past day's earthquakes.</p>
+        <div class="flow">USGS → <b>earthquakes</b> topic → Postgres</div>
+        <div class="kafka">Keyed by event, so a revision lands on the same partition as the original.
+          The save is a MERGE, so a newer revision replaces an older one and a repeat changes nothing.</div>
+      </div>
+      <div class="card">
+        <h3>Weather alerts</h3>
+        <p>Active watches, warnings and advisories from the <a href="https://www.weather.gov/documentation/services-web-api">National Weather Service</a>.</p>
+        <div class="flow">NWS → <b>weather-alerts</b> topic (compacted) → Postgres</div>
+        <div class="kafka">A compacted topic keeps the latest message per key. An ended alert is published as
+          a tombstone (a null value), which deletes it, so the topic <em>is</em> the set of active alerts.</div>
+      </div>
+      <div class="card">
+        <h3>Fires</h3>
+        <p>Satellite fire detections from <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a>.</p>
+        <div class="flow">FIRMS → <b>fires</b> topic (3 partitions) → 3 consumers → Postgres</div>
+        <div class="kafka">Published in compressed batches, then saved by three consumers in one group,
+          one partition each. The topic keeps three days, like the table.</div>
+      </div>
+      <div class="card">
+        <h3>International Space Station</h3>
+        <p>The station's position every 5 seconds, from <a href="https://wheretheiss.at/">wheretheiss.at</a>.</p>
+        <div class="flow">wheretheiss.at → <b>iss-positions</b> topic → in-memory track</div>
+        <div class="kafka">Every app instance gets its own consumer group and replays the topic from the
+          beginning on startup, rebuilding the track. The topic keeps six hours.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="api">
+    <h2>REST API</h2>
+    <p class="section-note">Every request is a <code>GET</code>. Bad parameters get a 400 with
+      <code>{"error": "..."}</code>. <code>bbox</code> is <code>west,south,east,north</code> in degrees;
+      west greater than east crosses the antimeridian.</p>
+
+    <h3>Quotes</h3>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/quotes">/api/quotes</a>
+            <a class="try" href="/api/quotes?tag=humor&amp;limit=5">Try: humor, 5 quotes</a></td>
+          <td>Saved quotes, newest first.
+            <div class="params">Optional <code>tag</code> (a whole tag, case ignored), <code>author</code>
+              (case ignored), <code>limit</code> (1–100, default 20)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/quotes/1">/api/quotes/{id}</a></td>
+          <td>One saved quote by its id, or 404 if there is none.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Earthquakes</h3>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/earthquakes">/api/earthquakes</a>
+            <a class="try" href="/api/earthquakes?bbox=125,25,150,48&amp;minMagnitude=4.5&amp;hours=168">Try: magnitude 4.5+ around Japan, past week</a></td>
+          <td>Saved earthquakes, newest first.
+            <div class="params">Optional <code>bbox</code>, <code>minMagnitude</code>, <code>hours</code>
+              (1–720, default 24), <code>limit</code> (1–5000, default 500)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/earthquakes.kml">/api/earthquakes.kml</a><span class="tag">KML</span></td>
+          <td>The same earthquakes, with the same parameters, as KML for Google Earth, colored and sized by magnitude.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/earthquakes/network-link.kml">/api/earthquakes/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that keeps the earthquakes layer loaded for the area in view.
+            <div class="params">Takes <code>minMagnitude</code>, <code>hours</code> and <code>limit</code></div></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Weather alerts</h3>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/weather-alerts">/api/weather-alerts</a>
+            <a class="try" href="/api/weather-alerts?minSeverity=Severe&amp;limit=10">Try: the 10 most severe</a></td>
+          <td>Active NWS weather alerts, most severe first, each with its area as GeoJSON (made from its
+            forecast zones when the NWS sent no polygon).
+            <div class="params">Optional <code>bbox</code> (alerts whose area overlaps it), <code>minSeverity</code>
+              (<code>Extreme</code>, <code>Severe</code>, <code>Moderate</code>, <code>Minor</code> or
+              <code>Unknown</code>), <code>limit</code> (1–5000, default 1000)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/weather-alerts.kml">/api/weather-alerts.kml</a><span class="tag">KML</span></td>
+          <td>The same alerts as KML, with each alert's area drawn and colored by severity.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/weather-alerts/network-link.kml">/api/weather-alerts/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that keeps the weather alerts layer loaded for the area in view.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Fires</h3>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/fires">/api/fires</a>
+            <a class="try" href="/api/fires?limit=10">Try: the 10 most intense</a></td>
+          <td>Fire detections from NASA FIRMS, most intense first.
+            <div class="params">Optional <code>bbox</code>, <code>minFrp</code> (fire radiative power, MW),
+              <code>hours</code> (1–72, default 24), <code>limit</code> (1–20000, default 5000)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/fires.kml">/api/fires.kml</a><span class="tag">KML</span></td>
+          <td>The same detections as KML, colored and sized by intensity.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/fires/network-link.kml">/api/fires/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that keeps the fires layer loaded for the area in view.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>International Space Station</h3>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/iss">/api/iss</a></td>
+          <td>Where the ISS is now, and its track over about the last orbit, oldest first.
+            <code>current</code> is null until the first position arrives.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/iss.kml">/api/iss.kml</a><span class="tag">KML</span></td>
+          <td>The station and its track as KML, drawn at its altitude.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/iss/network-link.kml">/api/iss/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that reloads the ISS layer every 5 seconds.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="google-earth">
+    <h2>Google Earth</h2>
+    <p class="section-note">The <code>.kml</code> links download a file: open it in
+      <a href="https://www.google.com/earth/about/versions/">Google Earth Pro</a>. A network link keeps
+      a layer up to date as you move around the globe.</p>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/network-link.kml">/api/network-link.kml</a><span class="tag">KML</span></td>
+          <td>Every layer at once: one network link each for earthquakes, weather alerts, fires and the ISS.
+            The easiest place to start.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="docs">
+    <h2>API docs</h2>
+    <p class="section-note">Generated by Camel from the same REST DSL declarations that serve the API.</p>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api-docs.html">/api-docs.html</a></td>
+          <td>Swagger UI: every endpoint with its parameters and responses, where you can try each request.
+            <code>/swagger-ui.html</code> redirects here.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/openapi.json">/api/openapi.json</a></td>
+          <td>The API described as an OpenAPI 3 document, for Swagger UI and other tools.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="health">
+    <h2>Health and metrics</h2>
+    <p class="section-note">Spring Boot Actuator. Prometheus scrapes the metrics, and Grafana charts them.</p>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/actuator/health">/actuator/health</a></td>
+          <td>Overall status, plus Postgres, disk and each Camel check: the context, every route and
+            consumer, including the Kafka consumers.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/health/readiness">/actuator/health/readiness</a></td>
+          <td>Whether the app has started and is ready for requests, leaving out Postgres and Kafka.
+            The Docker image's <code>HEALTHCHECK</code> calls it.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/health/liveness">/actuator/health/liveness</a></td>
+          <td>Whether the app is running (what a Kubernetes liveness probe would call).</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/prometheus">/actuator/prometheus</a></td>
+          <td>Every metric in Prometheus format: Camel's route metrics, and the pipelines' own counters such as
+            <code>quotes_published_total</code> and <code>earthquakes_saved_total</code>.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/metrics">/actuator/metrics</a></td>
+          <td>The names of every metric. Add one to the URL, as in
+            <a href="/actuator/metrics/quotes.published"><code>/actuator/metrics/quotes.published</code></a>, to see its value as JSON.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator/camelroutes">/actuator/camelroutes</a></td>
+          <td>Camel's routes and their state.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/actuator">/actuator</a></td>
+          <td>A list of all the actuator endpoints above.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="services">
+    <h2>Other services</h2>
+    <p class="section-note">These run beside the app when it is started with <code>docker compose up</code>.
+      The links point at the same host as this page.</p>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a data-port="8081" href="http://localhost:8081/">Kafka UI, port 8081</a></td>
+          <td>Browse the Kafka topics and their messages, partitions and settings, and each consumer group's
+            offsets and lag.</td>
+        </tr>
+        <tr>
+          <td class="url"><a data-port="3000" href="http://localhost:3000/">Grafana, port 3000</a></td>
+          <td>Dashboards of the pipelines' metrics: messages published, saved and dead-lettered, and Camel's
+            route timings.</td>
+        </tr>
+        <tr>
+          <td class="url"><a data-port="9090" href="http://localhost:9090/">Prometheus, port 9090</a></td>
+          <td>Scrapes <code>/actuator/prometheus</code> every 15 seconds; query any metric directly.</td>
+        </tr>
+        <tr>
+          <td class="url"><code>localhost:5432</code></td>
+          <td>Postgres: database <code>camelplayground</code>, user and password <code>camel</code>.
+            For example, <code>docker compose exec postgres psql -U camel camelplayground</code>.</td>
+        </tr>
+        <tr>
+          <td class="url"><code>localhost:9092</code></td>
+          <td>Kafka, for clients on your machine. Other containers use <code>kafka:29092</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>
+    See the <a href="https://github.com/elihusmails/CamelPlayground#readme">README</a> for how each
+    pipeline works, the Kafka ideas each one shows, and things to try.
+  </footer>
+</main>
+
+<script>
+  // Point the compose services' links at this page's host, so they also work
+  // when the app is opened from another machine
+  document.querySelectorAll("a[data-port]").forEach(function (a) {
+    a.href = location.protocol + "//" + location.hostname + ":" + a.dataset.port + "/";
+  });
+
+  // Show whether the app is ready, from the same probe the Docker HEALTHCHECK uses
+  (function () {
+    var box = document.getElementById("status"), text = document.getElementById("status-text");
+    fetch("/actuator/health/readiness")
+      .then(function (r) { return r.json().then(function (body) { return body.status; }); })
+      .catch(function () { return "unreachable"; })
+      .then(function (status) {
+        box.classList.add(status === "UP" ? "up" : "down");
+        text.textContent = status === "UP" ? "The app is up and ready" : "The app reports " + status;
+      });
+  })();
+</script>
+</body>
+</html>

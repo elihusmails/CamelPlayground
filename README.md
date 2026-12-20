@@ -172,6 +172,8 @@ To see a consumer group share its partitions, run a second instance of the app o
 
 ## REST API
 
+http://localhost:8080/ lists every endpoint below, with example requests to click. It's `src/main/resources/static/index.html`, and `IndexPageTest` fails if a path in the OpenAPI document is missing from it, so add a new endpoint there too.
+
 | Request | Returns |
 |---|---|
 | `GET /api/quotes` | Saved quotes, newest first. Optional `tag` (a whole tag, case ignored), `author` (case ignored) and `limit` (1–100, default 20) |
@@ -290,6 +292,7 @@ docker compose down -v      # ...and delete the Postgres volume: everything save
 
 | Service | From your machine |
 |---|---|
+| Front page | http://localhost:8080/: what the project is, and every URL below with what it does |
 | REST API | http://localhost:8080/api/ (`quotes`, `earthquakes`, `weather-alerts`, `fires`, `iss`, each map layer also as `.kml`) |
 | Swagger UI | http://localhost:8080/api-docs.html (or `/swagger-ui.html`, which redirects there) |
 | Actuator | http://localhost:8080/actuator/health, `/actuator/prometheus` |
