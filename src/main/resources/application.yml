@@ -35,6 +35,12 @@ management:
     health:
       # Show each check (Postgres, Camel's routes and its Kafka consumer, disk)
       show-details: always
+      # /actuator/health/liveness and /actuator/health/readiness: whether the app
+      # itself is running and ready for requests, leaving out Postgres and Kafka.
+      # Spring Boot turns these on by itself only on Kubernetes; the Dockerfile's
+      # HEALTHCHECK calls readiness.
+      probes:
+        enabled: true
   metrics:
     tags:
       # Added to every metric, to tell this app's apart from others in Prometheus

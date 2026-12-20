@@ -208,6 +208,8 @@ The same REST DSL declarations describe the API: camel-openapi-java serves an Op
 | Endpoint | Shows |
 |---|---|
 | `/actuator/health` | Overall status, plus Postgres, disk and each Camel check (context, every route and consumer, including the Kafka consumer) |
+| `/actuator/health/readiness` | Whether the app has started and is ready for requests, leaving out Postgres and Kafka. The Dockerfile's `HEALTHCHECK` calls it, so `docker compose ps` shows the app as `healthy` |
+| `/actuator/health/liveness` | Whether the app is running (the probe a Kubernetes liveness check would call) |
 | `/actuator/prometheus` | Every metric, in Prometheus format |
 | `/actuator/metrics/<name>` | One metric, as JSON |
 | `/actuator/camelroutes` | Camel's routes and their state |

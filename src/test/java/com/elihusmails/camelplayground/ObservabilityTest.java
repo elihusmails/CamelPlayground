@@ -54,6 +54,13 @@ class ObservabilityTest {
         assertThat(health.at("/components/camelHealth/status").asString()).isEqualTo("UP");
     }
 
+    /** The probes the Dockerfile's HEALTHCHECK (readiness) and a Kubernetes liveness check call. */
+    @Test
+    void livenessAndReadinessProbesAreUp() throws Exception {
+        assertThat(getJson("/actuator/health/liveness").get("status").asString()).isEqualTo("UP");
+        assertThat(getJson("/actuator/health/readiness").get("status").asString()).isEqualTo("UP");
+    }
+
     /**
      * Only the dead-letter counter: H2 has no INSERT ... ON CONFLICT, so a real save
      * needs Postgres. QuotesStreamingIT checks quotes.saved, .published and .duplicates.
