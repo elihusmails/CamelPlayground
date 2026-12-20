@@ -64,6 +64,10 @@ public class QuotesRestRoute extends RouteBuilder {
             .apiContextPath("/api/openapi.json")
             // Name the route that serves the document, rather than leave it "route1"
             .apiContextRouteId("rest-openapi")
+            // Give the document's server as the address it was fetched from (the Host
+            // header, or X-Forwarded-Host and -Proto behind a proxy). Without this it is
+            // http://0.0.0.0, and the browser blocks Swagger UI's requests as cross-origin.
+            .useXForwardHeaders(true)
             .apiProperty("api.title", "CamelPlayground")
             .apiProperty("api.description",
                 "Quotes scraped from quotes.toscrape.com, and USGS earthquakes, NWS weather alerts, "
