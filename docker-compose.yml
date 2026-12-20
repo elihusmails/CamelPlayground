@@ -9,7 +9,9 @@
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # The Testcontainers integration tests read this image (and kafka's) from
+    # this file, so a version change here applies to the tests too
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: camelplayground
       POSTGRES_USER: camel
@@ -17,7 +19,10 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Postgres 18+ images keep data in /var/lib/postgresql/<major>/docker, so the
+      # volume mounts one level up. A new major version starts an empty directory
+      # beside the old one: see "Upgrading Postgres" in the README to move the data.
+      - postgresql:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U camel -d camelplayground"]
       interval: 5s
@@ -118,4 +123,6 @@ services:
       - "3000:3000" # http://localhost:3000
 
 volumes:
-  pgdata:
+  # Was pgdata (Postgres 17, mounted at /var/lib/postgresql/data). That volume is
+  # left alone, as a backup; remove it with: docker volume rm camelplayground_pgdata
+  postgresql:

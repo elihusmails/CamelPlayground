@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.elihusmails.camelplayground.ComposeImages;
 import com.elihusmails.camelplayground.routes.PersistQuoteRoute;
 import com.elihusmails.camelplayground.routes.ScrapeQuotesRoute;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -58,10 +59,10 @@ class QuotesStreamingIT {
 
     @Container
     @ServiceConnection // points spring.datasource at this container, replacing H2
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(ComposeImages.of("postgres"));
 
     @Container
-    static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.4.0");
+    static KafkaContainer kafka = new KafkaContainer(ComposeImages.of("kafka"));
 
     // @ServiceConnection only knows Spring Kafka's properties, so tell Camel by hand
     @DynamicPropertySource
