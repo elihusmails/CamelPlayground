@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings SpotBugs reports that don't apply to this code. Keep each one explained. -->
+<FindBugsFilter
+    xmlns="https://github.com/spotbugs/filter/3.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/master/spotbugs/etc/findbugsfilter.xsd">
+
+    <!-- "May expose internal representation": raised for every Spring bean passed
+         into a constructor (repositories, JdbcTemplate, MeterRegistry) and every
+         record holding a List. Sharing those objects is the point, not a bug. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- Camel marks Exchange.getIn().getBody(Class), getProperty and getVariable as
+         possibly returning null. In these routes an earlier step (an unmarshal, a
+         split, a setVariable) always sets the value, so every route lambda would
+         be flagged. Code outside the routes package is still checked. -->
+    <Match>
+        <Package name="com.elihusmails.camelplayground.routes"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+</FindBugsFilter>

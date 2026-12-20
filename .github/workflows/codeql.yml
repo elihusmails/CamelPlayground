@@ -1,0 +1,55 @@
+name: CodeQL
+
+# Static analysis of the Java code. Results appear under the repo's
+# Security tab -> Code scanning, and as annotations on pull requests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Weekly, so new CodeQL queries also run against code that hasn't changed
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: CodeQL (java-kotlin)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Upload the results to code scanning
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # Third-party action pinned to a commit, not a movable tag
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: java-kotlin
+          # CodeQL watches this compile to see exactly what javac sees
+          build-mode: manual
+          # Security queries plus code-quality ones (dead code, null risks, ...)
+          queries: security-and-quality
+
+      - name: Compile
+        run: ./mvnw -B --no-transfer-progress -DskipTests compile test-compile
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:java-kotlin

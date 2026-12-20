@@ -252,7 +252,9 @@ The data source and dashboard are provisioned from `monitoring/grafana/`. Edits 
 
 ```bash
 ./mvnw test                          # unit tests only (no Docker needed)
-./mvnw verify                        # unit tests + integration tests (needs Docker for Testcontainers)
+./mvnw verify                        # unit tests + integration tests (needs Docker for Testcontainers) + SpotBugs + PMD
+./mvnw -DskipTests -DskipITs verify  # just SpotBugs and PMD
+./mvnw spotbugs:gui                  # browse SpotBugs findings (after a verify)
 ./mvnw test -Dtest=QuotesRestRouteTest                                        # one unit test class
 ./mvnw verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=QuotesStreamingIT   # one IT
 ./mvnw package -DskipTests           # just the jar: target/camel-playground-0.0.1-SNAPSHOT.jar
@@ -260,6 +262,19 @@ docker build -t camel-playground .   # just the image (builds the jar inside; ne
 ```
 
 `./mvnw` (`mvnw.cmd` on Windows) is the Maven Wrapper: it downloads the Maven version pinned in `.mvn/wrapper/maven-wrapper.properties` on first use, so no local Maven install is needed. A full `verify` takes about two minutes, most of it starting containers.
+
+### Static analysis and CI checks
+
+`verify` fails on any finding from two analyzers. SpotBugs reads the compiled bytecode for likely bugs such as null dereferences; exclusions, each with its reason, are in `config/spotbugs/exclude.xml`. PMD reads the source for error-prone patterns; its rules are in `config/pmd/ruleset.xml`.
+
+GitHub Actions also runs:
+
+- **CodeQL** (`.github/workflows/codeql.yml`): GitHub's analyzer for security and code-quality issues.
+- **Trivy** (in the `docker` job of `ci.yml`): scans the built image's Alpine packages and jars for known CVEs, and the Dockerfile and compose file for misconfigurations. The build fails on a HIGH or CRITICAL CVE that has a fix available.
+- **An SBOM**: a CycloneDX list of everything in the image, saved as an artifact on each run.
+- **Dependabot** (`.github/dependabot.yml`): weekly pull requests updating Maven dependencies, actions and Docker images.
+
+Findings from CodeQL and Trivy are under the repository's **Security → Code scanning** tab. CI and CodeQL also run every Monday, because new CVEs are published against code and images that haven't changed.
 
 ## Run it locally
 
