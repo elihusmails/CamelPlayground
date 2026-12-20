@@ -95,15 +95,49 @@
       layers for Google Earth.</p>
     <div class="status" id="status"><span class="dot"></span><span id="status-text">Checking the app…</span></div>
     <nav>
+      <a href="#monitoring">Monitoring and management</a>
       <a href="#pipelines">Pipelines</a>
       <a href="#api">REST API</a>
       <a href="#google-earth">Google Earth</a>
       <a href="#docs">API docs</a>
       <a href="#health">Health and metrics</a>
-      <a href="#services">Other services</a>
       <a href="https://github.com/elihusmails/CamelPlayground">Source on GitHub</a>
     </nav>
   </header>
+
+  <section id="monitoring">
+    <h2>Monitoring and management</h2>
+    <p class="section-note">These run beside the app when it is started with <code>docker compose up</code>.
+      The links point at the same host as this page.</p>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a data-port="8081" href="http://localhost:8081/">Kafka UI, port 8081</a></td>
+          <td>Browse the Kafka topics and their messages, partitions and settings, and each consumer group's
+            offsets and lag.</td>
+        </tr>
+        <tr>
+          <td class="url"><a data-port="3000" href="http://localhost:3000/">Grafana, port 3000</a></td>
+          <td>Dashboards of the pipelines' metrics: messages published, saved and dead-lettered, and Camel's
+            route timings.</td>
+        </tr>
+        <tr>
+          <td class="url"><a data-port="9090" href="http://localhost:9090/">Prometheus, port 9090</a></td>
+          <td>Scrapes <code>/actuator/prometheus</code> every 15 seconds; query any metric directly.</td>
+        </tr>
+        <tr>
+          <td class="url"><code>localhost:5432</code></td>
+          <td>Postgres: database <code>camelplayground</code>, user and password <code>camel</code>.
+            For example, <code>docker compose exec postgres psql -U camel camelplayground</code>.</td>
+        </tr>
+        <tr>
+          <td class="url"><code>localhost:9092</code></td>
+          <td>Kafka, for clients on your machine. Other containers use <code>kafka:29092</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
 
   <section id="pipelines">
     <h2>The pipelines</h2>
@@ -334,40 +368,6 @@
         <tr>
           <td class="url"><a href="/actuator">/actuator</a></td>
           <td>A list of all the actuator endpoints above.</td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
-
-  <section id="services">
-    <h2>Other services</h2>
-    <p class="section-note">These run beside the app when it is started with <code>docker compose up</code>.
-      The links point at the same host as this page.</p>
-    <table>
-      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr>
-          <td class="url"><a data-port="8081" href="http://localhost:8081/">Kafka UI, port 8081</a></td>
-          <td>Browse the Kafka topics and their messages, partitions and settings, and each consumer group's
-            offsets and lag.</td>
-        </tr>
-        <tr>
-          <td class="url"><a data-port="3000" href="http://localhost:3000/">Grafana, port 3000</a></td>
-          <td>Dashboards of the pipelines' metrics: messages published, saved and dead-lettered, and Camel's
-            route timings.</td>
-        </tr>
-        <tr>
-          <td class="url"><a data-port="9090" href="http://localhost:9090/">Prometheus, port 9090</a></td>
-          <td>Scrapes <code>/actuator/prometheus</code> every 15 seconds; query any metric directly.</td>
-        </tr>
-        <tr>
-          <td class="url"><code>localhost:5432</code></td>
-          <td>Postgres: database <code>camelplayground</code>, user and password <code>camel</code>.
-            For example, <code>docker compose exec postgres psql -U camel camelplayground</code>.</td>
-        </tr>
-        <tr>
-          <td class="url"><code>localhost:9092</code></td>
-          <td>Kafka, for clients on your machine. Other containers use <code>kafka:29092</code>.</td>
         </tr>
       </tbody>
     </table>
