@@ -160,6 +160,12 @@
             offsets and lag.</td>
         </tr>
         <tr>
+          <td class="url"><a data-port="8085" href="http://localhost:8085/subjects">Schema Registry, port 8085</a></td>
+          <td>Confluent Schema Registry's REST API: the earthquakes topic's Avro schemas, each version under the
+            subject <code>earthquakes-value</code>, and the compatibility rule new versions must keep
+            (<code>/subjects/earthquakes-value/versions</code>, <code>/config</code>).</td>
+        </tr>
+        <tr>
           <td class="url"><a data-port="3000" href="http://localhost:3000/">Grafana, port 3000</a></td>
           <td>Dashboards of the pipelines' metrics: messages published, saved and dead-lettered, and Camel's
             route timings.</td>
@@ -195,9 +201,11 @@
       <div class="card">
         <h3>Earthquakes</h3>
         <p>The <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php">USGS feed</a> of the past day's earthquakes.</p>
-        <div class="flow">USGS → <b>earthquakes</b> topic → Postgres</div>
+        <div class="flow">USGS → <b>earthquakes</b> topic (Avro) → Postgres</div>
         <div class="kafka">Keyed by event, so a revision lands on the same partition as the original.
-          The save is a MERGE, so a newer revision replaces an older one and a repeat changes nothing.</div>
+          The save is a MERGE, so a newer revision replaces an older one and a repeat changes nothing.
+          Messages are Avro, each naming its schema in Schema Registry, which accepts only new versions
+          that old messages and consumers can live with.</div>
       </div>
       <div class="card">
         <h3>Weather alerts</h3>

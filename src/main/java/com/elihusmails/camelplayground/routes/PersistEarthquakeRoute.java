@@ -1,16 +1,21 @@
 package com.elihusmails.camelplayground.routes;
 
+import com.elihusmails.camelplayground.avro.UnreadableMessageException;
 import com.elihusmails.camelplayground.earthquakes.Earthquake;
 import com.elihusmails.camelplayground.earthquakes.InvalidEarthquakeException;
-import org.apache.camel.component.jackson3.JacksonDataFormat;
 import org.apache.camel.component.micrometer.MicrometerConstants;
 import org.springframework.stereotype.Component;
 
 /**
- * Consumer side of the earthquakes pipeline: reads JSON earthquakes off Kafka,
- * checks each, and saves it into the {@code earthquakes} table, at least once (see
- * AtLeastOnceRouteBuilder). An earthquake with no id, time or position is
- * dead-lettered at once.
+ * Consumer side of the earthquakes pipeline: reads Avro earthquakes off Kafka
+ * (see EarthquakeAvro), checks each, and saves it into the {@code earthquakes}
+ * table, at least once (see AtLeastOnceRouteBuilder). A message that isn't Avro,
+ * or an earthquake with no id, time or position, is dead-lettered at once; while
+ * Schema Registry can't be reached, the message is retried and never dead-lettered.
+ *
+ * The message is read with the schema it was written with, looked up in Schema
+ * Registry by the id in its first bytes, and resolved against the schema this app
+ * was built with: an older message still reads after the schema gains a field.
  *
  * The table holds the latest revision of each event. The save is a SQL MERGE (an
  * upsert, in both Postgres and H2): a new event is inserted, a later revision
@@ -38,26 +43,30 @@ public class PersistEarthquakeRoute extends AtLeastOnceRouteBuilder {
         + "   CAST(:#eventType AS VARCHAR(32)) AS event_type,"
         + "   CAST(:#url AS VARCHAR(255)) AS url,"
         + "   CAST(:#alert AS VARCHAR(8)) AS alert,"
-        + "   CAST(:#tsunami AS BOOLEAN) AS tsunami"
+        + "   CAST(:#tsunami AS BOOLEAN) AS tsunami,"
+        + "   CAST(:#felt AS INTEGER) AS felt"
         + " ) AS s ON t.id = s.id"
         + " WHEN MATCHED AND s.updated_at > t.updated_at THEN UPDATE SET"
         + "   magnitude = s.magnitude, magnitude_type = s.magnitude_type, place = s.place,"
         + "   occurred_at = s.occurred_at, updated_at = s.updated_at, longitude = s.longitude,"
         + "   latitude = s.latitude, depth_km = s.depth_km, status = s.status,"
-        + "   event_type = s.event_type, url = s.url, alert = s.alert, tsunami = s.tsunami"
+        + "   event_type = s.event_type, url = s.url, alert = s.alert, tsunami = s.tsunami,"
+        + "   felt = s.felt"
         + " WHEN NOT MATCHED THEN INSERT (id, magnitude, magnitude_type, place, occurred_at,"
-        + "   updated_at, longitude, latitude, depth_km, status, event_type, url, alert, tsunami)"
+        + "   updated_at, longitude, latitude, depth_km, status, event_type, url, alert, tsunami, felt)"
         + " VALUES (s.id, s.magnitude, s.magnitude_type, s.place, s.occurred_at, s.updated_at,"
-        + "   s.longitude, s.latitude, s.depth_km, s.status, s.event_type, s.url, s.alert, s.tsunami)";
+        + "   s.longitude, s.latitude, s.depth_km, s.status, s.event_type, s.url, s.alert, s.tsunami,"
+        + "   s.felt)";
 
     @Override
     public void configure() {
         atLeastOnceErrorHandling(DeadLetterRoute.uri(DeadLetterRoute.EARTHQUAKES),
-            "{{earthquakes.retry.delay:1000}}", InvalidEarthquakeException.class);
+            "{{earthquakes.retry.delay:1000}}", InvalidEarthquakeException.class,
+            UnreadableMessageException.class);
 
         from("{{earthquakes.consume-uri}}")
             .routeId(ROUTE_ID)
-            .unmarshal(new JacksonDataFormat(Earthquake.class))
+            .bean("earthquakeAvro", "deserialize").id("deserialize-earthquake")
             .bean("earthquakeValidator", "validate").id("validate-earthquake")
             .setVariable("earthquake", body())
             .setBody(exchange -> exchange.getIn().getBody(Earthquake.class).toSqlParameters())

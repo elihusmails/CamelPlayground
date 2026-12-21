@@ -12,7 +12,7 @@ import com.elihusmails.camelplayground.db.SqlValues;
  * USGS revises events after they first appear (a reviewed magnitude, a better
  * location), and each revision has a later {@code updated} time.
  *
- * Travels over Kafka as JSON, and is what the REST API returns. Times are ISO-8601
+ * Travels over Kafka as Avro (see EarthquakeAvro), and is what the REST API returns as JSON. Times are ISO-8601
  * instants in JSON. {@code magnitude} can be null, as the feed allows.
  *
  * @param id            USGS event id, such as "us7000u78j": stable across revisions
@@ -29,11 +29,13 @@ import com.elihusmails.camelplayground.db.SqlValues;
  * @param url           the event's page on the USGS site
  * @param alert         PAGER impact alert level ("green" to "red"), or null
  * @param tsunami       whether a tsunami message was issued
+ * @param felt          how many people reported feeling it to USGS's "Did You Feel It?",
+ *                      or null if nobody has (added in version 2 of the Avro schema)
  */
 public record Earthquake(String id, Double magnitude, String magnitudeType, String place,
                          Instant time, Instant updated, Double longitude, Double latitude,
                          Double depthKm, String status, String type, String url, String alert,
-                         boolean tsunami) {
+                         boolean tsunami, Integer felt) {
 
     /** Identifies this revision of the event, for the feed route's idempotent consumer. */
     public String revisionKey() {
@@ -57,6 +59,7 @@ public record Earthquake(String id, Double magnitude, String magnitudeType, Stri
         row.put("url", url);
         row.put("alert", alert);
         row.put("tsunami", tsunami);
+        row.put("felt", felt);
         return row;
     }
 
@@ -76,7 +79,8 @@ public record Earthquake(String id, Double magnitude, String magnitudeType, Stri
             (String) row.get("event_type"),
             (String) row.get("url"),
             (String) row.get("alert"),
-            Boolean.TRUE.equals(row.get("tsunami")));
+            Boolean.TRUE.equals(row.get("tsunami")),
+            row.get("felt") instanceof Number n ? n.intValue() : null);
     }
 
     public static List<Earthquake> fromRows(List<Map<String, Object>> rows) {

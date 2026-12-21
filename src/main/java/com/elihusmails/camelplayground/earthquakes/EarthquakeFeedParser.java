@@ -49,7 +49,8 @@ public class EarthquakeFeedParser {
             text(p.path("type")),
             text(p.path("url")),
             text(p.path("alert")),
-            p.path("tsunami").asInt(0) == 1);
+            p.path("tsunami").asInt(0) == 1,
+            p.path("felt").isInt() ? p.path("felt").asInt() : null);
     }
 
     private static String text(JsonNode node) {

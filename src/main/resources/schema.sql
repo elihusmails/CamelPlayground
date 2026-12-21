@@ -33,8 +33,12 @@ CREATE TABLE IF NOT EXISTS earthquakes (
     event_type     VARCHAR(32),
     url            VARCHAR(255),
     alert          VARCHAR(8),
-    tsunami        BOOLEAN                  NOT NULL DEFAULT FALSE
+    tsunami        BOOLEAN                  NOT NULL DEFAULT FALSE,
+    felt           INTEGER
 );
+-- felt came with version 2 of the earthquakes' Avro schema; a table made before
+-- then gets the column here (both Postgres and H2 have ADD COLUMN IF NOT EXISTS)
+ALTER TABLE earthquakes ADD COLUMN IF NOT EXISTS felt INTEGER;
 CREATE INDEX IF NOT EXISTS ix_earthquakes_occurred_at ON earthquakes (occurred_at);
 CREATE INDEX IF NOT EXISTS ix_earthquakes_position ON earthquakes (latitude, longitude);
 

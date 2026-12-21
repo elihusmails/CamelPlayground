@@ -17,7 +17,7 @@ The last five are also served to Google Earth as live KML layers. Each one uses 
 - Spring Boot 4.2
 - Camel Spring Boot 4.24
 - Jsoup for HTML parsing, Jackson for the GeoJSON feeds, JTS for the weather alerts' areas, camel-sql + Postgres for storage
-- Kafka (camel-kafka, JSON via camel-jackson3) between fetching and saving, with topics declared by the app and Kafka UI to look inside
+- Kafka (camel-kafka) between fetching and saving, with topics declared by the app and Kafka UI to look inside. Messages are JSON (camel-jackson3), except the earthquakes', which are Avro with Confluent Schema Registry
 - REST DSL on platform-http (Spring MVC's embedded server) for the API, camel-freemarker for its KML
 - camel-openapi-java and Swagger UI for the API's documentation
 - Spring Boot Actuator, camel-micrometer, Prometheus and Grafana for health and metrics
@@ -33,9 +33,10 @@ Kafka "quotes" -> JSON -> Quote -> normalize -> INSERT into Postgres            
                     \--- can never be saved ---> Kafka "quotes.dlq"                    (DeadLetterRoute)
 GET /api/quotes -> SELECT from Postgres -> JSON                                      (QuotesRestRoute)
 
-timer -> HTTP GET USGS feed -> parse GeoJSON -> split -> skip if this revision was seen -> JSON
-      -> Kafka "earthquakes"                                                     (EarthquakeFeedRoute)
-Kafka "earthquakes" -> JSON -> Earthquake -> validate -> MERGE into Postgres     (PersistEarthquakeRoute)
+timer -> HTTP GET USGS feed -> parse GeoJSON -> split -> skip if this revision was seen -> Avro
+      (schema registered in Schema Registry) -> Kafka "earthquakes"              (EarthquakeFeedRoute)
+Kafka "earthquakes" -> Avro (schema fetched by id) -> Earthquake -> validate -> MERGE into Postgres
+                                                                                 (PersistEarthquakeRoute)
                          \--- can never be saved ---> Kafka "earthquakes.dlq"     (DeadLetterRoute)
 GET /api/earthquakes(.kml) -> SELECT within a bounding box -> JSON, or KML       (EarthquakesRestRoute)
 
@@ -97,7 +98,29 @@ The feed lists every event again on each fetch, and USGS revises events after th
 
 The persist route saves with a `MERGE` (it works on both Postgres and H2): a new event is inserted, and a revision replaces the saved row only if it is newer. A revision that arrives late, after a newer one, changes nothing. Kafka can deliver a message twice, so this matters.
 
-Failures are handled as for quotes, with `earthquakes.dlq` as the dead-letter topic: messages that are not JSON, or have no id, no times or an impossible position, are dead-lettered at once. Both persist routes get these rules from `AtLeastOnceRouteBuilder`.
+Failures are handled as for quotes, with `earthquakes.dlq` as the dead-letter topic: messages that are not Avro, or have no id, no times or an impossible position, are dead-lettered at once. Both persist routes get these rules from `AtLeastOnceRouteBuilder`.
+
+### Avro and Schema Registry
+
+The earthquakes topic is the one topic in **Avro**, with its schema kept in **Confluent Schema Registry** (in compose, on http://localhost:8085). The other topics stay JSON, for comparison.
+
+- **The schema** is [`src/main/avro/earthquake.avsc`](src/main/avro/earthquake.avsc). `avro-maven-plugin` generates a Java class from it, `EarthquakeEvent`, before compiling. The app goes on using its own `Earthquake` record and converts at the edge (`EarthquakeAvro`), so the topic's contract and the app's types can change separately.
+- **On the wire**, a message is a 0 byte, the 4-byte id of the schema it was written with, then the record in Avro's binary encoding. The encoding has no field names: an earthquake is about 185 bytes, against about 390 as JSON.
+- **Writing** registers the schema the first time, as a new version of the subject `earthquakes-value` (topic name plus `-value`), if the registry doesn't have it yet. **Reading** fetches the writer's schema by the id in the message, once (it is cached), and resolves it against the schema the app was built with. So a message written with another version still reads, as long as the two versions are compatible.
+- **Compatibility** is the registry's rule for which new versions a subject accepts. It is `BACKWARD` by default: a consumer on the new schema must be able to read messages written with the old one. `FORWARD` is the opposite (old consumers read new messages), and `FULL` is both. A new version that breaks the rule is refused, and the producer fails before writing anything.
+- **Version 2** shows a change made safely. It added `felt`, how many people reported feeling the earthquake to USGS's *Did You Feel It?*. The field is a union with null, with a default of null:
+  - The app on version 2 reads version 1 messages still on the topic, and `felt` takes the default (BACKWARD).
+  - An app still on version 1 reads version 2 messages and skips the field it doesn't know (FORWARD).
+  - `EarthquakeSchemaEvolutionTest` shows both directions. Version 1 is kept in `src/test/resources/avro/`.
+- **Failures:**
+  - A message that isn't Avro (such as a JSON earthquake from before the topic moved to Avro), or that names a schema the registry doesn't have, can never be read, so it is dead-lettered at once.
+  - If the registry can't be reached, the message is retried and redelivered like a database outage, and never dead-lettered.
+  - To tell these apart, the routes do the Avro conversion themselves (`AvroTopicSerde`, wrapping Confluent's serializer and deserializer), and the Kafka endpoints carry plain bytes. Configured on the endpoint instead, a bad message would fail inside the Kafka consumer, before the route's error handling could dead-letter it.
+- **Unit tests** need no registry. `schema-registry.url` is `mock://...`, Confluent's in-memory registry, so the messages on the `direct:` endpoints are real Avro.
+
+Two details you may trip over:
+- Since Avro 1.12.1, Avro only creates classes it was told to trust, so `AvroTopicSerde` trusts the generated class's package.
+- The generated class's schema adds an `"avro.java.string": "String"` property to each string field. That makes it a different schema from the `.avsc` file to the registry, so register what the app sends (`EarthquakeEvent.getClassSchema()`), not the file.
 
 ### Google Earth
 
@@ -176,6 +199,8 @@ If you know RabbitMQ, the biggest difference is that a Kafka topic is a **log**,
 | **Batching** and **compression** | `FireFeedRoute` sends a fetch's detections as one batch; `fires.publish-uri` sets `lingerMs`, `producerBatchSize` and `compressionCodec=zstd` | Publisher confirms in batches; no built-in compression |
 | **Idempotence** at the consumer | Every persist route's MERGE makes a repeated message harmless, as at-least-once delivery requires | The same: redeliveries happen there too |
 | **Dead-letter topics** | `*.dlq`, written by `DeadLetterRoute`, with headers saying why | Dead-letter exchanges, which the broker handles for you |
+| **Schemas** and **a schema registry** | `earthquakes` carries Avro, each message naming its schema by an id that Schema Registry resolves; the schema is versioned under the subject `earthquakes-value` | No equivalent; messages are bytes, with a content type at most |
+| **Schema evolution** and **compatibility modes** | Version 2 of the earthquake schema added `felt` with a default, so old and new messages and consumers mix freely. The registry refuses a version that breaks the subject's rule (BACKWARD, FORWARD, FULL, or their `_TRANSITIVE` forms, which check every earlier version, not just the last) | No equivalent: every consumer must cope with whatever arrives |
 | **A second consumer group** on a topic | `IncidentAlertRoute` reads `incidents` in a group of its own, beside the persist route's: both get every message, each at its own offsets. A new group with `autoOffsetReset=earliest` starts from the oldest message the topic still holds | A second queue bound to the exchange; but a queue only gets messages published after it was bound |
 | **Kafka Streams** and **windows** | `IncidentCountsTopology` counts incidents per town in one-hour tumbling windows by event time (a `TimestampExtractor` reads the incident's creation time), with a grace period for late ones | No equivalent: RabbitMQ Streams can replay, but processing is up to you |
 | **State stores** and **changelog topics** | The counts and the incidents already counted are in state stores; Kafka Streams writes every change to a compacted changelog topic and rebuilds the stores from it after a restart | No equivalent |
@@ -220,6 +245,24 @@ $K/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group camel-play
   --topic incidents --reset-offsets --to-earliest --execute
 docker compose start app
 ```
+
+Schema Registry has a REST API on http://localhost:8085. Kafka UI shows the schemas under **Schema Registry**; to see an earthquake decoded on the topic, pick **SchemaRegistry** as the value serde above its messages:
+
+```bash
+R=http://localhost:8085
+curl -s $R/subjects                                     # ["earthquakes-value"]
+curl -s $R/subjects/earthquakes-value/versions          # [1,2] once version 2 has published
+curl -s $R/subjects/earthquakes-value/versions/latest | jq -r .schema | jq .
+curl -s $R/config                                       # {"compatibilityLevel":"BACKWARD"}
+# Would the registry accept a schema with a new field that has no default? (No: old
+# messages have no value for it.) The same question with a default answers true
+NEW=$(curl -s $R/subjects/earthquakes-value/versions/latest | jq -r .schema \
+  | jq -c '.fields += [{"name":"sig","type":"int"}]')
+curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
+  --data "$(jq -n --arg s "$NEW" '{schema: $s}')" $R/compatibility/subjects/earthquakes-value/versions/latest
+```
+
+To try a change for real, edit `src/main/avro/earthquake.avsc` (and `EarthquakeAvro`'s two mappings), rebuild the app with `docker compose up -d --build app`, and watch the next new earthquake register a version, or fail to publish if the registry refuses it.
 
 To see a consumer group share its partitions, run a second instance of the app on your machine beside the one in compose (it uses compose's Kafka and Postgres on localhost): `./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8090`. In Kafka UI, each group's partitions are then split between two members, and moved back when you stop it (a **rebalance**). The ISS groups are the exception: each instance has its own, and reads every position.
 
@@ -357,6 +400,7 @@ docker compose down -v      # ...and delete the Postgres volume: everything save
 | Actuator | http://localhost:8080/actuator/health, `/actuator/prometheus` |
 | Google Earth network links | http://localhost:8080/api/network-link.kml (every layer) |
 | Kafka UI | http://localhost:8081 |
+| Schema Registry | http://localhost:8085 (its REST API, for example `/subjects`) |
 | Grafana | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | Postgres | `localhost:5432`, database `camelplayground`, user and password `camel` |
@@ -365,11 +409,11 @@ docker compose down -v      # ...and delete the Postgres volume: everything save
 ### App on your machine, Postgres and Kafka in Docker
 
 ```bash
-docker compose up -d postgres kafka
+docker compose up -d postgres kafka schema-registry
 ./mvnw spring-boot:run   # or: java -jar target/camel-playground-0.0.1-SNAPSHOT.jar
 ```
 
-The defaults in `application.yml` already point at `localhost:5432` and `localhost:9092`, so nothing needs setting. Prometheus and Grafana run only in the first setup, as they scrape the app at `app:8080` inside compose.
+The defaults in `application.yml` already point at `localhost:5432`, `localhost:9092` and `localhost:8085`, so nothing needs setting. Prometheus and Grafana run only in the first setup, as they scrape the app at `app:8080` inside compose.
 
 ### Upgrading Postgres
 
@@ -432,6 +476,7 @@ Settings live in `src/main/resources/application.yml`. Any of them can be overri
 | `spring.datasource.url` | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/camelplayground` | The Postgres database. `schema.sql` creates its tables on startup |
 | `spring.datasource.username` / `.password` | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | `camel` / `camel` | Its login |
 | `camel.component.kafka.brokers` | `CAMEL_COMPONENT_KAFKA_BROKERS` | `localhost:9092` | The Kafka bootstrap servers |
+| `schema-registry.url` | `SCHEMA_REGISTRY_URL` | `http://localhost:8085` | Confluent Schema Registry, for the earthquakes' Avro schemas; `mock://<name>` for an in-memory one, as in the unit tests |
 | `server.port` | `SERVER_PORT` | `8080` | Port for the API, Swagger UI and actuator |
 | `scraper.url` | `SCRAPER_URL` | `https://quotes.toscrape.com/` | First page of each run |
 | `scraper.period` | `SCRAPER_PERIOD` | `60000` | Milliseconds between runs |
@@ -484,7 +529,7 @@ The unit tests override some of these (H2 instead of Postgres, `direct:` instead
 So far the app only runs on your machine with `docker compose`. CI builds the image on every push but does not push it to a registry, and there are no deployment manifests. To run it somewhere else:
 
 - **Image:** build it with `docker build -t camel-playground .`, or push the one CI builds by adding a registry login and `push: true` to the `docker` job in `.github/workflows/ci.yml`. The image runs as a non-root user, listens on 8080 and sizes its heap from the container's memory limit (`-XX:MaxRAMPercentage=75`).
-- **Needs:** Postgres (any recent version: the tables are created on startup) and Kafka. The app declares its topics on startup, so its Kafka user needs permission to create topics and change their settings; otherwise create them first, as listed in `kafka-topics` in `application.yml`, and set `KAFKA_TOPICS_DECLARE=false`. Set `KAFKA_TOPICS_REPLICATIONFACTOR=3` on a cluster of three or more brokers. Outbound HTTPS to quotes.toscrape.com, earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov, api.wheretheiss.at and oneidacountyny.gov.
+- **Needs:** Postgres (any recent version: the tables are created on startup), Kafka, and Confluent Schema Registry (`SCHEMA_REGISTRY_URL`). The app declares its topics on startup, so its Kafka user needs permission to create topics and change their settings; otherwise create them first, as listed in `kafka-topics` in `application.yml`, and set `KAFKA_TOPICS_DECLARE=false`. Set `KAFKA_TOPICS_REPLICATIONFACTOR=3` on a cluster of three or more brokers. The app registers the earthquake schema itself when it first publishes; a shared registry usually turns that off (`auto.register.schemas=false`) and registers schemas from CI instead, so that a refused change fails the build rather than the running app. Outbound HTTPS to quotes.toscrape.com, earthquake.usgs.gov, api.weather.gov, firms.modaps.eosdis.nasa.gov, api.wheretheiss.at and oneidacountyny.gov.
 - **Set:** `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` and `CAMEL_COMPONENT_KAFKA_BROKERS`, at least.
 - **Health checks:** `/actuator/health/liveness` and `/actuator/health/readiness` for an orchestrator's probes; `/actuator/health` for the full picture.
 - **More than one instance:** every instance consumes from the same Kafka group, so they share the topic's partitions (3, as declared) and each quote is saved once. Every instance also scrapes the whole site. The shared idempotent repository still publishes each quote once (if two instances race on a quote, one adds its key and the other sees a duplicate), but to fetch the site only once, set `SCRAPER_ENABLED=false` on all but one. The same goes for each feed (`EARTHQUAKES_ENABLED`, `WEATHER_ALERTS_ENABLED`, `FIRES_ENABLED`, `ISS_ENABLED`, `INCIDENTS_ENABLED`). The fires' repository is in memory, one per instance, so without that each instance would publish every detection (the MERGE would still save each once). The ISS track is the exception: every instance reads every position, as its consumer group is its own. The incident counts' Kafka Streams instances share the work too, each holding the counts of some partitions, so with more than one instance `/api/incident-counts` shows only the towns whose counts are on the instance that answers; serving them all would take querying the other instances.
@@ -500,9 +545,10 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `routes/PersistQuoteRoute` – consumer: Kafka → JSON back to `Quote` → `QuoteNormalizer` → insert into the `quotes` table with camel-sql, skipping duplicates; its `onException` clauses decide between retrying and dead-lettering.
 - `routes/AtLeastOnceRouteBuilder` – the error rules both persist routes share: dead-letter bad input at once, wait out a database outage, retry anything else twice.
 - `routes/DeadLetterRoute` – publishes a message that can never be saved to its dead-letter topic with `dlqError`/`dlqSource` headers, then commits its offset. `routes/DeadLetterRoutes` makes one for each pipeline.
-- `routes/EarthquakeFeedRoute` – producer: timer → HTTP GET of the USGS feed → `EarthquakeFeedParser` → split → idempotent consumer keyed by id and revision → JSON → Kafka, keyed by event id.
-- `routes/PersistEarthquakeRoute` – consumer: Kafka → `Earthquake` → `EarthquakeValidator` → `MERGE` into the `earthquakes` table, keeping the newest revision.
+- `routes/EarthquakeFeedRoute` – producer: timer → HTTP GET of the USGS feed → `EarthquakeFeedParser` → split → idempotent consumer keyed by id and revision → Avro → Kafka, keyed by event id.
+- `routes/PersistEarthquakeRoute` – consumer: Kafka → Avro → `Earthquake` → `EarthquakeValidator` → `MERGE` into the `earthquakes` table, keeping the newest revision.
 - `routes/EarthquakesRestRoute` – the earthquakes API: JSON, KML (`templates/earthquakes.kml.ftlx`, from the model `earthquakes/KmlDocument` builds) and the network link (`templates/network-link.kml.ftlx`); `earthquakes/EarthquakeQuery` parses and checks the parameters.
+- `src/main/avro/earthquake.avsc` – the earthquakes topic's Avro schema; `avro/AvroTopicSerde` writes and reads a topic's Avro values in Schema Registry's format, and `earthquakes/EarthquakeAvro` converts between `Earthquake` and the generated `EarthquakeEvent`.
 - `earthquakes/` – also `Earthquake` (the record, with its revision key and SQL parameters), `EarthquakesConfiguration` (the `publishedEarthquakes` repository and the counters) and `InvalidEarthquakeException`.
 - `kafka/KafkaTopicDeclarer`, `kafka/KafkaTopicsProperties` – declare the `kafka-topics` on startup with Kafka's Admin client.
 - `routes/WeatherAlertFeedRoute`, `routes/PersistWeatherAlertRoute`, `routes/WeatherAlertsRestRoute` – the weather alerts: fetch and compare, publish alerts and tombstones; MERGE or DELETE; the API. `weather/` has the record, the parser, `WeatherZones` (the zone outlines, kept in memory and Postgres), the query, the severity scale and the KML model.
@@ -518,6 +564,7 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `docker-compose.yml` – Postgres, single-node Kafka (KRaft, no ZooKeeper, no topic auto-creation), Kafka UI, the app, Prometheus and Grafana, with health checks so the app waits for Postgres and Kafka.
 - `QuoteParserTest`, `QuoteNormalizerTest` – plain JUnit tests; the parser runs against a saved page in `src/test/resources/fixtures`.
 - `EarthquakeFeedParserTest`, `EarthquakeValidatorTest`, `EarthquakeQueryTest` – plain JUnit tests; the parser reads three real events saved from the USGS feed.
+- `AvroTopicSerdeTest`, `EarthquakeSchemaEvolutionTest` – Avro with an in-memory registry: the wire format, which messages can never be read, a registry that can't be reached; a version 1 message read by version 2, and a version 2 message by a version 1 reader.
 - `EarthquakeFeedRouteTest`, `PersistEarthquakeRouteTest` – the earthquake routes on their own: an unchanged event skipped, a revision published again, the `MERGE` (on H2) keeping the newest revision, and bad messages dead-lettered.
 - `EarthquakesRestRouteTest` – the earthquakes API over HTTP: bounding boxes (including across the antimeridian), the KML parsed back as XML, and the network link, followed to the KML it points at.
 - `ScrapeQuotesRouteTest`, `PersistQuoteRouteTest` – AdviceWith + mock endpoint tests of each route on its own: paging through a saved two-page site (`Fixtures.pageAt`), dedupe across scrapes, and each kind of failure (dead-lettered, retried, or handed back to Kafka). Unit tests swap Kafka for `direct:quotes`, the DLQ for `mock:dead-letter` and Postgres for in-memory H2 (see `src/test/resources/config/application.yml`), and never call the real site. H2 has no `INSERT ... ON CONFLICT`, so real inserts are only tested in the ITs.
@@ -531,7 +578,7 @@ So far the app only runs on your machine with `docker compose`. CI builds the im
 - `IncidentPageParserTest`, `IncidentAlertRulesTest`, `IncidentCountsTopologyTest` – the page parser on a fixture of made-up incidents in the page's markup; which incidents raise alerts; the Kafka Streams topology on `TopologyTestDriver` (no broker): windows by creation time, the mean position, an incident counted once however often it is published, late ones dropped.
 - `IncidentRoutesTest`, `IncidentsRestRoutesTest` – the incident routes together, each published message handed to both consumers as two groups would get it; the three layers' endpoints over HTTP.
 - `GeoFeedsStreamingIT` – on real Kafka and Postgres: the topics as declared (compaction, retention, partitions), a tombstone through the compacted topic, a batch of fires spread over partitions and saved by three consumers, the ISS track rebuilt by replaying its topic, and the incidents saved, alerted and counted by three consumer groups, one of them Kafka Streams.
-- `EarthquakesStreamingIT` – on real Kafka and Postgres: the saved feed through both earthquake routes, a revision replacing a saved event while a late, older copy changes nothing, then the counters and bounding-box queries for JSON and KML.
+- `EarthquakesStreamingIT` – on real Kafka, Schema Registry and Postgres: the saved feed through both earthquake routes, a revision replacing a saved event while a late, older copy changes nothing, then the counters and bounding-box queries for JSON and KML; the schema's version in the registry and an old JSON message dead-lettered; and which schema changes the registry accepts under BACKWARD, FORWARD and FULL.
 - `QuotesRedeliveryIT` – on real Kafka and Postgres: a simulated database outage is retried until the quote is saved, while a non-JSON message and a quote Postgres rejects end up on the DLQ topic, without blocking the messages behind them.
 
 ## CI

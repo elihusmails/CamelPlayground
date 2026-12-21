@@ -82,6 +82,11 @@ quotes:
     # database is unavailable
     delay: 1000
 
+schema-registry:
+  # Confluent Schema Registry, where the Avro schemas of the earthquakes topic are
+  # kept (see EarthquakeAvro). Compose runs it; from your machine it's on 8085
+  url: http://localhost:8085
+
 earthquakes:
   # USGS GeoJSON summary feed: every earthquake in the past day, regenerated every
   # minute. Others: https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
@@ -90,13 +95,16 @@ earthquakes:
   period: 60000
   delay: 5000
   enabled: true
-  # Kafka topic between the feed route and the persist route, keyed by event id
+  # Kafka topic between the feed route and the persist route, keyed by event id.
+  # Values are Avro in Schema Registry's format; the routes turn them into bytes
+  # and back (EarthquakeAvro), so the endpoints carry bytes as they are
   topic: earthquakes
-  publish-uri: kafka:${earthquakes.topic}
+  publish-uri: kafka:${earthquakes.topic}?valueSerializer=org.apache.kafka.common.serialization.ByteArraySerializer
   # Same commit settings as quotes.consume-uri, with a consumer group of its own
   consume-uri: >-
-    kafka:${earthquakes.topic}?groupId=camel-playground-earthquakes&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true
-  dlq-uri: kafka:${earthquakes.topic}.dlq
+    kafka:${earthquakes.topic}?groupId=camel-playground-earthquakes&autoOffsetReset=earliest&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true&valueDeserializer=org.apache.kafka.common.serialization.ByteArrayDeserializer
+  # The original message, bytes as they were, whether Avro or not
+  dlq-uri: kafka:${earthquakes.topic}.dlq?valueSerializer=org.apache.kafka.common.serialization.ByteArraySerializer
   retry:
     delay: 1000
 

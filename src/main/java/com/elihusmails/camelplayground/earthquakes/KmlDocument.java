@@ -114,6 +114,10 @@ public final class KmlDocument {
         if (quake.tsunami()) {
             html.append("<br/><b>Tsunami message issued</b>");
         }
+        if (quake.felt() != null && quake.felt() > 0) {
+            html.append("<br/>Felt by ").append(quake.felt()).append(quake.felt() == 1 ? " person" : " people")
+                .append(" (Did You Feel It? reports)");
+        }
         if (quake.url() != null) {
             html.append("<br/><a href=\"").append(Kml.escapeHtml(quake.url())).append("\">USGS event page</a>");
         }

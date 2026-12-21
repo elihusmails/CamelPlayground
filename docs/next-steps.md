@@ -18,7 +18,11 @@ magnitude band per day, written to a new topic and served by the API.
 - Could use Kafka Streams directly, or Camel's aggregator with a Kafka-backed
   repository, for comparison.
 
-## 2. Schema Registry and Avro
+## 2. Schema Registry and Avro (done)
+
+Done on 2026-12-21: the earthquakes topic is Avro, with Confluent Schema Registry
+in compose, and version 2 of the schema added `felt`. See "Avro and Schema
+Registry" in the README.
 
 Move one topic (earthquakes is a good fit) from JSON to Avro with a schema registry
 added to compose.

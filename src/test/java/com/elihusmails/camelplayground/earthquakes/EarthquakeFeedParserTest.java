@@ -14,6 +14,14 @@ class EarthquakeFeedParserTest {
     private final EarthquakeFeedParser parser = new EarthquakeFeedParser();
 
     @Test
+    void readsHowManyPeopleFeltIt() {
+        // Nobody had reported the fixture's events; the first one, as if 37 people had
+        String feed = Fixtures.read(Fixtures.EARTHQUAKES_FEED).replaceFirst("\"felt\": null", "\"felt\": 37");
+
+        assertThat(parser.parse(feed)).extracting(Earthquake::felt).containsExactly(37, null, null);
+    }
+
+    @Test
     void parsesEveryFeatureOfTheFeed() {
         List<Earthquake> quakes = parser.parse(Fixtures.read(Fixtures.EARTHQUAKES_FEED));
 
@@ -21,7 +29,7 @@ class EarthquakeFeedParserTest {
         assertThat(quakes.getFirst()).isEqualTo(new Earthquake("us7000u78j", 5.7, "mww",
             "252 km SE of Masohi, Indonesia", Instant.ofEpochMilli(1797660181622L),
             Instant.ofEpochMilli(1797667901802L), 130.4188, -5.059, 10.0, "reviewed", "earthquake",
-            "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u78j", "green", false));
+            "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u78j", "green", false, null));
     }
 
     @Test
@@ -53,7 +61,7 @@ class EarthquakeFeedParserTest {
         Earthquake quake = parser.parse(Fixtures.read(Fixtures.EARTHQUAKES_FEED)).getFirst();
         Earthquake revised = new Earthquake(quake.id(), 5.8, quake.magnitudeType(), quake.place(), quake.time(),
             quake.updated().plusSeconds(60), quake.longitude(), quake.latitude(), quake.depthKm(),
-            quake.status(), quake.type(), quake.url(), quake.alert(), quake.tsunami());
+            quake.status(), quake.type(), quake.url(), quake.alert(), quake.tsunami(), quake.felt());
 
         assertThat(quake.revisionKey()).isEqualTo("us7000u78j@1797667901802");
         assertThat(revised.revisionKey()).isNotEqualTo(quake.revisionKey());

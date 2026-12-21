@@ -23,6 +23,12 @@
         <jsoup.version>1.24.1</jsoup.version>
         <swagger-ui.version>5.36.0</swagger-ui.version>
         <jts.version>1.20.0</jts.version>
+        <!-- Confluent's Avro serializer and Schema Registry client. Confluent Platform
+             8.4 is built on Kafka 4.4; keep it in step with the kafka image and with
+             the schema-registry image in docker-compose.yml -->
+        <confluent.version>8.4.1</confluent.version>
+        <!-- The Avro version the serializer is built with -->
+        <avro.version>1.12.2</avro.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
         <!-- Overrides the version kafka-clients brings in, which has HIGH CVEs
@@ -33,7 +39,21 @@
              (CVE-2026-106451) found by the CI image scan. Remove once
              kafka-clients ships 1.11.4 or later. -->
         <lz4-java.version>1.11.4</lz4-java.version>
+        <!-- Likewise: kafka-avro-serializer 8.4.1 brings in Guava 32.0.1-jre, which has a
+             HIGH CVE (CVE-2026-102554) found by the CI image scan. Remove once it
+             ships 33.7.2 or later. -->
+        <guava.version>33.7.2-jre</guava.version>
     </properties>
+
+    <!-- Confluent publishes its serializers to its own Maven repository, not Maven Central -->
+    <repositories>
+        <repository>
+            <id>confluent</id>
+            <url>https://packages.confluent.io/maven/</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
 
     <dependencyManagement>
         <dependencies>
@@ -53,6 +73,11 @@
                 <groupId>at.yawk.lz4</groupId>
                 <artifactId>lz4-java</artifactId>
                 <version>${lz4-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -150,6 +175,19 @@
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka-streams</artifactId>
         </dependency>
+        <!-- Avro on the earthquakes topic: the serializer looks up and registers
+             schemas in Schema Registry, and Avro itself reads and writes the records
+             (classes generated from src/main/avro by avro-maven-plugin) -->
+        <dependency>
+            <groupId>io.confluent</groupId>
+            <artifactId>kafka-avro-serializer</artifactId>
+            <version>${confluent.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.avro</groupId>
+            <artifactId>avro</artifactId>
+            <version>${avro.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
@@ -211,6 +249,27 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- Generates a Java class for each Avro schema in src/main/avro (into
+                 target/generated-sources/avro) before compiling. Logical types become
+                 java.time types: timestamp-millis is an Instant -->
+            <plugin>
+                <groupId>org.apache.avro</groupId>
+                <artifactId>avro-maven-plugin</artifactId>
+                <version>${avro.version}</version>
+                <executions>
+                    <execution>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>schema</goal>
+                        </goals>
+                        <configuration>
+                            <sourceDirectory>${project.basedir}/src/main/avro</sourceDirectory>
+                            <outputDirectory>${project.build.directory}/generated-sources/avro</outputDirectory>
+                            <stringType>String</stringType>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- Runs *IT classes during `mvn verify`, after the unit tests -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -256,6 +315,10 @@
                         <ruleset>config/pmd/ruleset.xml</ruleset>
                     </rulesets>
                     <printFailingErrors>true</printFailingErrors>
+                    <!-- Leave out the Avro classes generated into target/generated-sources -->
+                    <excludeRoots>
+                        <excludeRoot>${project.build.directory}/generated-sources</excludeRoot>
+                    </excludeRoots>
                     <!-- Skip the copy/paste detector; one checker is plenty for now -->
                     <skipCpd>true</skipCpd>
                 </configuration>

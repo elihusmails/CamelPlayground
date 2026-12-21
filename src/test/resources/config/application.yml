@@ -26,6 +26,11 @@ quotes:
   retry:
     delay: 10
 
+schema-registry:
+  # An in-memory registry, shared by everything in the JVM that names the same
+  # scope: the earthquake messages on direct: are real Avro, with no registry running
+  url: mock://camel-playground-tests
+
 earthquakes:
   # Like quotes: no real feed, no Kafka, dead letters to a mock, quick retries
   enabled: false

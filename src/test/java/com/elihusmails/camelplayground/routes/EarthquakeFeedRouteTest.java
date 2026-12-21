@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.elihusmails.camelplayground.quotes.Fixtures;
+import com.elihusmails.camelplayground.earthquakes.Earthquake;
+import com.elihusmails.camelplayground.earthquakes.EarthquakeAvro;
 import org.apache.camel.CamelContext;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.AdviceWith;
@@ -38,6 +40,9 @@ class EarthquakeFeedRouteTest {
     private ProducerTemplate producer;
 
     @Autowired
+    private EarthquakeAvro avro;
+
+    @Autowired
     @Qualifier("publishedEarthquakes")
     private IdempotentRepository publishedEarthquakes;
 
@@ -63,16 +68,19 @@ class EarthquakeFeedRouteTest {
     }
 
     @Test
-    void publishesEachEarthquakeAsJsonKeyedByEventId() {
+    void publishesEachEarthquakeAsAvroKeyedByEventId() {
         producer.sendBody("direct:fetch-earthquakes", null);
 
         assertThat(publish.getExchanges()).extracting(e -> e.getIn().getHeader(KafkaConstants.KEY))
             .containsExactly("us7000u78j", "pr71541838", "ci41592288");
-        assertThat(publish.getExchanges().getFirst().getIn().getBody(String.class))
-            .contains("\"id\":\"us7000u78j\"")
-            .contains("\"magnitude\":5.7")
-            .contains("\"longitude\":130.4188")
-            .contains("\"time\":\"2026-12-19T06:03:01.622Z\"");
+        byte[] message = publish.getExchanges().getFirst().getIn().getBody(byte[].class);
+        // Schema Registry's format: a 0 byte, then the schema's id
+        assertThat(message[0]).isZero();
+        Earthquake first = avro.deserialize(message);
+        assertThat(first.id()).isEqualTo("us7000u78j");
+        assertThat(first.magnitude()).isEqualTo(5.7);
+        assertThat(first.longitude()).isEqualTo(130.4188);
+        assertThat(first.time()).isEqualTo("2026-12-19T06:03:01.622Z");
     }
 
     @Test
@@ -95,7 +103,8 @@ class EarthquakeFeedRouteTest {
         producer.sendBody("direct:fetch-earthquakes", null);
 
         assertThat(publish.getExchanges()).hasSize(1);
-        assertThat(publish.getExchanges().getFirst().getIn().getBody(String.class))
-            .contains("\"id\":\"ci41592288\"").contains("\"magnitude\":1.2");
+        Earthquake revised = avro.deserialize(publish.getExchanges().getFirst().getIn().getBody(byte[].class));
+        assertThat(revised.id()).isEqualTo("ci41592288");
+        assertThat(revised.magnitude()).isEqualTo(1.2);
     }
 }
