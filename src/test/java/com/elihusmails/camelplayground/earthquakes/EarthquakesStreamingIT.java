@@ -154,7 +154,7 @@ class EarthquakesStreamingIT {
         producer.sendBody("direct:fetch-earthquakes", null);
         Instant longAgo = Instant.parse("2026-01-01T00:00:00Z");
         producer.sendBodyAndHeader("kafka:earthquakes?valueSerializer=" + BYTES, avro.serialize(new Earthquake(
-            "ci41592288", 0.5, null, null, longAgo, longAgo, -117.2, 34.0, null, null, null, null, null, false)),
+            "ci41592288", 0.5, null, null, longAgo, longAgo, -117.2, 34.0, null, null, null, null, null, false, null)),
             KafkaConstants.KEY, "ci41592288");
         assertThat(twoMore.matches(60, TimeUnit.SECONDS)).as("revision and late copy consumed").isTrue();
 
@@ -186,22 +186,43 @@ class EarthquakesStreamingIT {
 
     @Test
     void theRegistryAcceptsOnlyChangesThatKeepOldMessagesReadable() throws Exception {
-        // The schema the app registers: the generated class's, which is the .avsc file's
-        // plus an "avro.java.string" property on each string (the plugin's stringType)
-        String schema = EarthquakeEvent.getClassSchema().toString();
-        registry("POST", "/subjects/earthquakes-value/versions", schema);
+        // A subject of this test's own, so the other test's subject keeps one version
+        String subject = "/subjects/evolution-test-value";
+        String v1 = java.nio.file.Files.readString(java.nio.file.Path.of("src/test/resources/avro/earthquake-v1.avsc"));
+        registry("POST", subject + "/versions", v1);
 
-        // BACKWARD: a consumer with the new schema must read messages written with the
-        // old one. A new field with a default is fine: old messages get the default
-        assertThat(isCompatible(withField(schema,
-            "{\"name\":\"felt\",\"type\":[\"null\",\"int\"],\"default\":null}"))).isTrue();
-        // A new field with no default is not: old messages have nothing to give it
-        assertThat(isCompatible(withField(schema, "{\"name\":\"felt\",\"type\":\"int\"}"))).isFalse();
-        // Neither is changing a field's type to one Avro can't promote the old one to
+        // BACKWARD (the default): a consumer with the new schema must read messages
+        // written with the old one. Version 2, the app's, adds felt with a default:
+        // old messages get null. Accepted, as version 2
+        String v2 = EarthquakeEvent.getClassSchema().toString();
+        assertThat(isCompatible(subject, v2)).isTrue();
+        registry("POST", subject + "/versions", v2);
+        assertThat(registry("GET", subject + "/versions", null)).isEqualTo("[1,2]");
+
+        // A new field with no default is refused: old messages have nothing to give it
+        assertThat(isCompatible(subject, withField(v2, "{\"name\":\"sig\",\"type\":\"int\"}"))).isFalse();
+        assertThat(isCompatible(subject,
+            withField(v2, "{\"name\":\"sig\",\"type\":[\"null\",\"int\"],\"default\":null}"))).isTrue();
+        // So is changing a field's type to one Avro can't promote the old one to
         String magnitude = "{\"name\":\"magnitude\",\"type\":[\"null\",\"double\"]";
-        assertThat(schema).contains(magnitude);
-        assertThat(isCompatible(schema.replace(magnitude, "{\"name\":\"magnitude\",\"type\":[\"null\",\"string\"]")))
-            .isFalse();
+        assertThat(v2).contains(magnitude);
+        assertThat(isCompatible(subject,
+            v2.replace(magnitude, "{\"name\":\"magnitude\",\"type\":[\"null\",\"string\"]"))).isFalse();
+
+        // The subject's rule decides. FORWARD asks the opposite: consumers still on
+        // the old schema must read messages written with the new one. They skip a
+        // field they don't know, so the new field needs no default now...
+        String sigWithoutDefault = withField(v2, "{\"name\":\"sig\",\"type\":\"int\"}");
+        setCompatibility(subject, "FORWARD");
+        assertThat(isCompatible(subject, sigWithoutDefault)).isTrue();
+        // ...and FULL asks both, so it needs one again
+        setCompatibility(subject, "FULL");
+        assertThat(isCompatible(subject, sigWithoutDefault)).isFalse();
+    }
+
+    private static void setCompatibility(String subject, String level) throws Exception {
+        String config = "/config" + subject.substring("/subjects".length());
+        assertThat(call("PUT", config, "{\"compatibility\":\"" + level + "\"}")).contains(level);
     }
 
     /** The schema with one more field, at the end. */
@@ -211,8 +232,8 @@ class EarthquakesStreamingIT {
     }
 
     /** Whether the registry would accept the schema as the subject's next version. */
-    private static boolean isCompatible(String schema) throws Exception {
-        String answer = registry("POST", "/compatibility/subjects/earthquakes-value/versions/latest", schema);
+    private static boolean isCompatible(String subject, String schema) throws Exception {
+        String answer = registry("POST", "/compatibility" + subject + "/versions/latest", schema);
         assertThat(answer).contains("is_compatible");
         return answer.contains("\"is_compatible\":true");
     }
@@ -223,11 +244,15 @@ class EarthquakesStreamingIT {
 
     /** A call to the registry's REST API; a schema is sent as {"schema": "..."}. */
     private static String registry(String method, String path, String schema) throws Exception {
+        return call(method, path, schema == null ? null
+            : tools.jackson.databind.json.JsonMapper.builder().build()
+                .writeValueAsString(java.util.Map.of("schema", schema)));
+    }
+
+    private static String call(String method, String path, String body) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(registryUrl() + path))
             .header("Content-Type", "application/vnd.schemaregistry.v1+json");
-        if (schema != null) {
-            String body = tools.jackson.databind.json.JsonMapper.builder().build()
-                .writeValueAsString(java.util.Map.of("schema", schema));
+        if (body != null) {
             request.method(method, HttpRequest.BodyPublishers.ofString(body));
         }
         HttpResponse<String> response = HttpClient.newHttpClient().send(request.build(),

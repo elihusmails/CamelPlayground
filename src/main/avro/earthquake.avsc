@@ -17,6 +17,7 @@
     {"name": "type", "type": ["null", "string"], "default": null, "doc": "earthquake, quarry blast, explosion and so on"},
     {"name": "url", "type": ["null", "string"], "default": null, "doc": "The event's page on the USGS site"},
     {"name": "alert", "type": ["null", "string"], "default": null, "doc": "PAGER impact alert level (green to red), or null"},
-    {"name": "tsunami", "type": "boolean", "default": false, "doc": "Whether a tsunami message was issued"}
+    {"name": "tsunami", "type": "boolean", "default": false, "doc": "Whether a tsunami message was issued"},
+    {"name": "felt", "type": ["null", "int"], "default": null, "doc": "Added in version 2: how many people reported feeling it to USGS's Did You Feel It?, or null if nobody has. Its default lets this schema read version 1 messages, which don't have it (BACKWARD), and version 1 readers skip it (FORWARD)"}
   ]
 }

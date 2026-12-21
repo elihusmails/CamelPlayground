@@ -58,7 +58,8 @@ class PersistEarthquakeRouteTest {
             .containsEntry("longitude", -117.25)
             .containsEntry("latitude", 34.0)
             .containsEntry("status", "automatic")
-            .containsEntry("tsunami", false);
+            .containsEntry("tsunami", false)
+            .containsEntry("felt", 12);
         assertThat(deadLetter.getExchanges()).isEmpty();
     }
 
@@ -79,7 +80,7 @@ class PersistEarthquakeRouteTest {
         Earthquake e3 = quake("e3", 2.0, "2026-12-19T10:00:00Z");
         byte[] noPosition = avro.serialize(new Earthquake(e3.id(), e3.magnitude(), e3.magnitudeType(), e3.place(),
             e3.time(), e3.updated(), e3.longitude(), null, e3.depthKm(), e3.status(), e3.type(), e3.url(),
-            e3.alert(), e3.tsunami()));
+            e3.alert(), e3.tsunami(), e3.felt()));
         producer.sendBody("direct:earthquakes", noPosition);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM earthquakes", Integer.class)).isZero();
@@ -114,6 +115,6 @@ class PersistEarthquakeRouteTest {
     /** An earthquake as the feed route would publish it. */
     static Earthquake quake(String id, double magnitude, String updated) {
         return new Earthquake(id, magnitude, "ml", "Near Loma Linda, CA", Instant.parse("2026-12-19T09:59:00Z"),
-            Instant.parse(updated), -117.25, 34.0, 11.6, "automatic", "earthquake", null, null, false);
+            Instant.parse(updated), -117.25, 34.0, 11.6, "automatic", "earthquake", null, null, false, 12);
     }
 }

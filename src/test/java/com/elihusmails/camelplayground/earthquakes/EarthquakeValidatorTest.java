@@ -31,6 +31,6 @@ class EarthquakeValidatorTest {
     static Earthquake at(String id, Double longitude, Double latitude) {
         Instant now = Instant.now();
         return new Earthquake(id, 2.0, "ml", "Somewhere", now, now, longitude, latitude, 5.0,
-            "automatic", "earthquake", null, null, false);
+            "automatic", "earthquake", null, null, false, null);
     }
 }

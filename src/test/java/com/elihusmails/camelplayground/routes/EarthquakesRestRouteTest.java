@@ -157,7 +157,7 @@ class EarthquakesRestRouteTest {
         Instant time = Instant.now().minus(Duration.ofMinutes((long) (hoursAgo * 60)));
         producer.sendBody("direct:earthquakes", avro.serialize(new Earthquake(id, magnitude, "ml", place, time, time,
             longitude, latitude, 10.0, "reviewed", "earthquake", "https://earthquake.usgs.gov/earthquakes/eventpage/" + id,
-            null, tsunami)));
+            null, tsunami, null)));
     }
 
     private List<String> ids(String path) throws Exception {

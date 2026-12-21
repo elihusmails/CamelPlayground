@@ -43,17 +43,20 @@ public class PersistEarthquakeRoute extends AtLeastOnceRouteBuilder {
         + "   CAST(:#eventType AS VARCHAR(32)) AS event_type,"
         + "   CAST(:#url AS VARCHAR(255)) AS url,"
         + "   CAST(:#alert AS VARCHAR(8)) AS alert,"
-        + "   CAST(:#tsunami AS BOOLEAN) AS tsunami"
+        + "   CAST(:#tsunami AS BOOLEAN) AS tsunami,"
+        + "   CAST(:#felt AS INTEGER) AS felt"
         + " ) AS s ON t.id = s.id"
         + " WHEN MATCHED AND s.updated_at > t.updated_at THEN UPDATE SET"
         + "   magnitude = s.magnitude, magnitude_type = s.magnitude_type, place = s.place,"
         + "   occurred_at = s.occurred_at, updated_at = s.updated_at, longitude = s.longitude,"
         + "   latitude = s.latitude, depth_km = s.depth_km, status = s.status,"
-        + "   event_type = s.event_type, url = s.url, alert = s.alert, tsunami = s.tsunami"
+        + "   event_type = s.event_type, url = s.url, alert = s.alert, tsunami = s.tsunami,"
+        + "   felt = s.felt"
         + " WHEN NOT MATCHED THEN INSERT (id, magnitude, magnitude_type, place, occurred_at,"
-        + "   updated_at, longitude, latitude, depth_km, status, event_type, url, alert, tsunami)"
+        + "   updated_at, longitude, latitude, depth_km, status, event_type, url, alert, tsunami, felt)"
         + " VALUES (s.id, s.magnitude, s.magnitude_type, s.place, s.occurred_at, s.updated_at,"
-        + "   s.longitude, s.latitude, s.depth_km, s.status, s.event_type, s.url, s.alert, s.tsunami)";
+        + "   s.longitude, s.latitude, s.depth_km, s.status, s.event_type, s.url, s.alert, s.tsunami,"
+        + "   s.felt)";
 
     @Override
     public void configure() {

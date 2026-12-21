@@ -65,13 +65,15 @@ public class EarthquakeAvro implements DisposableBean {
             .setUrl(quake.url())
             .setAlert(quake.alert())
             .setTsunami(quake.tsunami())
+            .setFelt(quake.felt())
             .build();
     }
 
     static Earthquake fromAvro(EarthquakeEvent event) {
         return new Earthquake(event.getId(), event.getMagnitude(), event.getMagnitudeType(), event.getPlace(),
             event.getTime(), event.getUpdated(), event.getLongitude(), event.getLatitude(), event.getDepthKm(),
-            event.getStatus(), event.getType(), event.getUrl(), event.getAlert(), event.getTsunami());
+            event.getStatus(), event.getType(), event.getUrl(), event.getAlert(), event.getTsunami(),
+            event.getFelt());
     }
 
     @Override
