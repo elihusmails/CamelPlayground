@@ -1,6 +1,7 @@
 package com.elihusmails.camelplayground.geo;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -29,6 +30,11 @@ public final class Kml {
     /** A time for people to read, such as "2026-12-19 06:03 UTC". */
     public static String readable(Instant instant) {
         return WHEN.format(instant);
+    }
+
+    /** A time for people to read in a time zone, such as "2026-12-20 4:26 PM EST". */
+    public static String readable(Instant instant, ZoneId zone) {
+        return DateTimeFormatter.ofPattern("yyyy-MM-dd h:mm a z", Locale.US).withZone(zone).format(instant);
     }
 
     /** One KML coordinate, "longitude,latitude", to about a metre. */

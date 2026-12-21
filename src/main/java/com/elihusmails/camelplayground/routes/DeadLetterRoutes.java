@@ -28,4 +28,15 @@ public class DeadLetterRoutes {
     public DeadLetterRoute fireDeadLetters() {
         return new DeadLetterRoute(DeadLetterRoute.FIRES, "{{fires.dlq-uri}}", "fires.dead.lettered");
     }
+
+    @Bean
+    public DeadLetterRoute incidentDeadLetters() {
+        return new DeadLetterRoute(DeadLetterRoute.INCIDENTS, "{{incidents.dlq-uri}}", "incidents.dead.lettered");
+    }
+
+    @Bean
+    public DeadLetterRoute incidentAlertDeadLetters() {
+        return new DeadLetterRoute(DeadLetterRoute.INCIDENT_ALERTS, "{{incident-alerts.dlq-uri}}",
+            "incident.alerts.dead.lettered");
+    }
 }

@@ -1,0 +1,32 @@
+<#ftl output_format="XML">
+<?xml version="1.0" encoding="UTF-8"?>
+<#-- Incidents per town per hour, from Kafka Streams' windowed counts, as KML for
+     Google Earth. The model comes from IncidentCountsKml.of. Each circle's style is
+     inline, so its size can follow its count. -->
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Oneida County incidents per town per hour</name>
+    <description>${body.description}</description>
+<#list body.folders as folder>
+    <Folder>
+      <name>${folder.name}</name>
+  <#list folder.placemarks as p>
+      <Placemark>
+        <name>${p.name}</name>
+        <description>${p.description}</description>
+        <TimeSpan><begin>${p.begin}</begin><end>${p.end}</end></TimeSpan>
+        <Style>
+          <IconStyle>
+            <color>c00080ff</color>
+            <scale>${p.scale}</scale>
+            <Icon><href>https://maps.google.com/mapfiles/kml/shapes/donut.png</href></Icon>
+          </IconStyle>
+          <LabelStyle><scale>1.1</scale></LabelStyle>
+        </Style>
+        <Point><coordinates>${p.coordinates}</coordinates></Point>
+      </Placemark>
+  </#list>
+    </Folder>
+</#list>
+  </Document>
+</kml>

@@ -9,6 +9,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,9 +23,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.elihusmails.camelplayground.geo.KmlXml;
+import com.elihusmails.camelplayground.incidents.IncidentCounts;
 import com.elihusmails.camelplayground.iss.IssTrack;
 import com.elihusmails.camelplayground.quotes.Fixtures;
 import com.elihusmails.camelplayground.routes.FireFeedRoute;
+import com.elihusmails.camelplayground.routes.IncidentFeedRoute;
 import com.elihusmails.camelplayground.routes.IssPositionRoute;
 import com.elihusmails.camelplayground.routes.IssTrackRoute;
 import com.elihusmails.camelplayground.routes.WeatherAlertFeedRoute;
@@ -40,6 +44,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.streams.KafkaStreams;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,10 +61,11 @@ import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * The ISS, weather alert and fire pipelines on a real Kafka and Postgres, for what
- * the unit tests' direct: endpoints and H2 cannot show: the topics as declared, a
- * tombstone through a compacted topic, a batch of fires spread over partitions and
- * saved by three consumers, and the ISS track rebuilt by replaying its topic.
+ * The ISS, weather alert, fire and incident pipelines on a real Kafka and Postgres,
+ * for what the unit tests' direct: endpoints and H2 cannot show: the topics as
+ * declared, a tombstone through a compacted topic, a batch of fires spread over
+ * partitions and saved by three consumers, the ISS track rebuilt by replaying its
+ * topic, and the incidents read by two consumer groups and by Kafka Streams.
  * Only the timers and the outside services are faked.
  */
 @CamelSpringBootTest
@@ -77,6 +83,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     "fires.consume-uri=kafka:${fires.topic}?groupId=it-fires&consumersCount=3&autoOffsetReset=earliest"
         + "&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true",
     "fires.dlq-uri=kafka:${fires.topic}.dlq",
+    "incidents.publish-uri=kafka:${incidents.topic}",
+    "incidents.consume-uri=kafka:${incidents.topic}?groupId=it-incidents&autoOffsetReset=earliest"
+        + "&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true",
+    "incidents.dlq-uri=kafka:${incidents.topic}.dlq",
+    "incident-alerts.consume-uri=kafka:${incidents.topic}?groupId=it-incident-alerts&autoOffsetReset=earliest"
+        + "&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true",
+    "incident-alerts.dlq-uri=kafka:${incidents.topic}.dlq",
+    "incident-counts.enabled=true",
+    "incident-counts.application-id=it-incident-counts-${random.uuid}",
+    "incident-counts.state-dir=${java.io.tmpdir}/it-kafka-streams-${random.uuid}",
 })
 @UseAdviceWith
 @Testcontainers
@@ -100,6 +116,7 @@ class GeoFeedsStreamingIT {
     private static final AtomicReference<String> issAnswer = new AtomicReference<>();
     private static final AtomicReference<String> alertsAnswer = new AtomicReference<>();
     private static final AtomicReference<String> firesAnswer = new AtomicReference<>();
+    private static final AtomicReference<String> incidentsAnswer = new AtomicReference<>();
     private static CamelContext startedContext;
 
     @Value("${local.server.port}")
@@ -116,6 +133,9 @@ class GeoFeedsStreamingIT {
 
     @Autowired
     private IssTrack track;
+
+    @Autowired
+    private IncidentCounts incidentCounts;
 
     @BeforeEach
     void startCamel() throws Exception {
@@ -142,8 +162,13 @@ class GeoFeedsStreamingIT {
             route.replaceFromWith("direct:fetch-fires");
             route.weaveById("fetch-fires").replace().process(e -> e.getMessage().setBody(firesAnswer.get()));
         });
+        AdviceWith.adviceWith(camelContext, IncidentFeedRoute.ROUTE_ID, route -> {
+            route.replaceFromWith("direct:fetch-incidents");
+            route.weaveById("fetch-incidents").replace().process(e -> e.getMessage().setBody(incidentsAnswer.get()));
+        });
         camelContext.start();
-        for (String id : List.of(IssPositionRoute.ROUTE_ID, WeatherAlertFeedRoute.ROUTE_ID, FireFeedRoute.ROUTE_ID)) {
+        for (String id : List.of(IssPositionRoute.ROUTE_ID, WeatherAlertFeedRoute.ROUTE_ID, FireFeedRoute.ROUTE_ID,
+                IncidentFeedRoute.ROUTE_ID)) {
             camelContext.getRouteController().startRoute(id);
         }
         startedContext = camelContext;
@@ -162,10 +187,13 @@ class GeoFeedsStreamingIT {
     void theAppDeclaredItsTopicsWithTheirSettings() throws Exception {
         try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()))) {
             Map<ConfigResource, Config> configs = admin.describeConfigs(List.of(
-                topic("weather-alerts"), topic("iss-positions"), topic("fires"))).all().get(30, TimeUnit.SECONDS);
+                topic("weather-alerts"), topic("iss-positions"), topic("fires"), topic("incidents"),
+                topic("incident-counts"))).all().get(30, TimeUnit.SECONDS);
             assertThat(configs.get(topic("weather-alerts")).get("cleanup.policy").value()).isEqualTo("compact");
             assertThat(configs.get(topic("iss-positions")).get("retention.ms").value()).isEqualTo("21600000");
             assertThat(configs.get(topic("fires")).get("retention.ms").value()).isEqualTo("259200000");
+            assertThat(configs.get(topic("incidents")).get("cleanup.policy").value()).isEqualTo("compact");
+            assertThat(configs.get(topic("incident-counts")).get("retention.ms").value()).isEqualTo("172800000");
 
             var partitions = admin.describeTopics(List.of("fires", "iss-positions", "quotes.dlq"))
                 .allTopicNames().get(30, TimeUnit.SECONDS);
@@ -232,6 +260,41 @@ class GeoFeedsStreamingIT {
         // seekTo=BEGINNING: it reads the topic from its oldest position again
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> assertThat(track.positions()).hasSize(3));
         assertThat(track.current().orElseThrow().timestamp().getEpochSecond()).isEqualTo(1797720855L);
+    }
+
+    @Test
+    void incidentsAreSavedAlertedAndCountedByThreeConsumerGroups() throws Exception {
+        // The fixture's incidents, as of yesterday afternoon: within the counts' 48 hours
+        String yesterday = LocalDate.now(ZoneId.of("America/New_York")).minusDays(1)
+            .format(DateTimeFormatter.ofPattern("M/d/yyyy"));
+        incidentsAnswer.set(Fixtures.read(Fixtures.INCIDENTS_PAGE).replace("12/20/2026", yesterday));
+        producer.sendBody("direct:fetch-incidents", null);
+
+        // The persist route's group saves all six; the alert route's group, reading
+        // the same messages with offsets of its own, raises two alerts
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM incidents", Integer.class)).isEqualTo(6);
+            assertThat(jdbc.queryForList("SELECT reason FROM incident_alerts ORDER BY reason", String.class))
+                .containsExactly("Priority Dispatch level E", "Serious call type");
+        });
+
+        // Kafka Streams counts them per town and hour, through its repartition topic,
+        // and the endpoint reads its state store
+        await().atMost(Duration.ofSeconds(120)).untilAsserted(() -> {
+            assertThat(incidentCounts.state()).isEqualTo(KafkaStreams.State.RUNNING);
+            String utica = get("/api/incident-counts?hours=48&town=UTICA");
+            assertThat(utica).contains("\"count\":2", "\"count\":1");
+        });
+        assertThat(get("/api/incident-counts.kml?hours=48")).contains("ROME INSIDE", "YORKVILLE VILLAGE");
+
+        // The noise complaint closes: tombstoned, deleted, and still counted
+        incidentsAnswer.set(incidentsAnswer.get().replace("2026-00041000", "2026-00041009"));
+        producer.sendBody("direct:fetch-incidents", null);
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
+            assertThat(jdbc.queryForList("SELECT sequence_no FROM incidents", String.class))
+                .contains("2026-00041009").doesNotContain("2026-00041000"));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+            assertThat(get("/api/incident-counts?hours=48&town=UTICA")).contains("\"count\":3"));
     }
 
     private static ConfigResource topic(String name) {

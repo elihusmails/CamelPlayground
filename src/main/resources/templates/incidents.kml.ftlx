@@ -1,0 +1,34 @@
+<#ftl output_format="XML">
+<?xml version="1.0" encoding="UTF-8"?>
+<#-- Open incidents from the Oneida County 911 Center, as KML for Google Earth. The
+     model comes from IncidentsKml.of: a folder per category, each with its color. -->
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Oneida County 911 incidents</name>
+    <description>${body.description}</description>
+<#list body.folders as folder>
+    <Style id="${folder.styleId}">
+      <IconStyle>
+        <color>${folder.color}</color>
+        <scale>0.9</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><scale>0.7</scale></LabelStyle>
+    </Style>
+</#list>
+<#list body.folders as folder>
+    <Folder>
+      <name>${folder.name}</name>
+  <#list folder.placemarks as p>
+      <Placemark>
+        <name>${p.name}</name>
+        <description>${p.description}</description>
+        <TimeStamp><when>${p.when}</when></TimeStamp>
+        <styleUrl>#${folder.styleId}</styleUrl>
+        <Point><coordinates>${p.coordinates}</coordinates></Point>
+      </Placemark>
+  </#list>
+    </Folder>
+</#list>
+  </Document>
+</kml>

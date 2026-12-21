@@ -23,12 +23,16 @@
         <jsoup.version>1.24.1</jsoup.version>
         <swagger-ui.version>5.36.0</swagger-ui.version>
         <jts.version>1.20.0</jts.version>
+        <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
+        <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
         <!-- Overrides the version kafka-clients brings in, which has HIGH CVEs
              (CVE-2026-108106, CVE-2026-93451) found by the CI image scan.
              Remove once kafka-clients ships 1.1.10.9 or later. -->
-        <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
-        <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
         <snappy-java.version>1.1.10.12</snappy-java.version>
+        <!-- Likewise: kafka-clients 4.4.0 brings in 1.11.2, which has a HIGH CVE
+             (CVE-2026-106451) found by the CI image scan. Remove once
+             kafka-clients ships 1.11.4 or later. -->
+        <lz4-java.version>1.11.4</lz4-java.version>
     </properties>
 
     <dependencyManagement>
@@ -44,6 +48,11 @@
                 <groupId>org.xerial.snappy</groupId>
                 <artifactId>snappy-java</artifactId>
                 <version>${snappy-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>${lz4-java.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -135,6 +144,12 @@
             <artifactId>jsoup</artifactId>
             <version>${jsoup.version}</version>
         </dependency>
+        <!-- Kafka Streams, for the windowed incident counts (IncidentCountsTopology).
+             Spring Boot manages its version, the same as kafka-clients' -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-streams</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
@@ -180,6 +195,12 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- TopologyTestDriver: runs a Kafka Streams topology with no broker -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-streams-test-utils</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

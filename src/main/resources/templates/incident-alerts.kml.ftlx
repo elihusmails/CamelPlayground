@@ -1,0 +1,33 @@
+<#ftl output_format="XML">
+<?xml version="1.0" encoding="UTF-8"?>
+<#-- Alerts raised for serious incidents by the incident-alerts consumer group, as
+     KML for Google Earth. The model comes from IncidentAlertsKml.of. -->
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Oneida County incident alerts</name>
+    <description>${body.description}</description>
+<#list body.folders as folder>
+    <Style id="${folder.styleId}">
+      <IconStyle>
+        <color>${folder.color}</color>
+        <scale>${folder.scale}</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><scale>0.8</scale></LabelStyle>
+    </Style>
+</#list>
+<#list body.folders as folder>
+    <Folder>
+      <name>${folder.name}</name>
+  <#list folder.placemarks as p>
+      <Placemark>
+        <name>${p.name}</name>
+        <description>${p.description}</description>
+        <styleUrl>#${folder.styleId}</styleUrl>
+        <Point><coordinates>${p.coordinates}</coordinates></Point>
+      </Placemark>
+  </#list>
+    </Folder>
+</#list>
+  </Document>
+</kml>

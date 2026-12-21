@@ -220,6 +220,15 @@
         <div class="kafka">Every app instance gets its own consumer group and replays the topic from the
           beginning on startup, rebuilding the track. The topic keeps six hours.</div>
       </div>
+      <div class="card">
+        <h3>Oneida County 911 incidents</h3>
+        <p>Open incidents from the <a href="https://oneidacountyny.gov/departments/emergency-services/911-center-live-activity-feed/">Oneida County (NY) 911 Center's live activity feed</a>, read each minute.</p>
+        <div class="flow">page → <b>incidents</b> topic (compacted) → 3 consumer groups: Postgres, alerts, Kafka Streams
+          → <b>incident-counts</b> topic</div>
+        <div class="kafka">Three consumer groups read the same topic, each with its own offsets: one saves
+          incidents, one raises alerts for serious ones, and a Kafka Streams app counts incidents per town per
+          hour in windows by when they were created, served straight from its state store.</div>
+      </div>
     </div>
   </section>
 
@@ -335,6 +344,59 @@
         </tr>
       </tbody>
     </table>
+
+    <h3>Oneida County 911 incidents</h3>
+    <table>
+      <thead><tr><th>URL</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="url"><a href="/api/incidents">/api/incidents</a>
+            <a class="try" href="/api/incidents?category=FIRE">Try: fire calls only</a></td>
+          <td>Open incidents, newest first, each placed where the 911 Center's map puts it.
+            <div class="params">Optional <code>bbox</code>, <code>category</code> (<code>POLICE</code>,
+              <code>FIRE</code>, <code>MEDICAL</code> or <code>OTHER</code>), <code>limit</code> (1–1000, default 500)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incidents.kml">/api/incidents.kml</a><span class="tag">KML</span></td>
+          <td>The same incidents as KML, in a folder per category.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incidents/network-link.kml">/api/incidents/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that keeps the incidents layer loaded for the area in view.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incident-alerts">/api/incident-alerts</a>
+            <a class="try" href="/api/incident-alerts?hours=168">Try: the past week</a></td>
+          <td>Alerts raised for serious incidents (Priority Dispatch levels D and E, and call types such as
+            structure fires), newest first, open or closed. Raised by a second consumer group on the incidents topic.
+            <div class="params">Optional <code>bbox</code>, <code>hours</code> (1–168, default 24),
+              <code>limit</code> (1–1000, default 500)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incident-alerts.kml">/api/incident-alerts.kml</a><span class="tag">KML</span></td>
+          <td>The same alerts as KML, open ones in one folder and closed ones in another.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incident-alerts/network-link.kml">/api/incident-alerts/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that keeps the alerts layer loaded for the area in view.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incident-counts">/api/incident-counts</a>
+            <a class="try" href="/api/incident-counts?town=UTICA">Try: Utica</a></td>
+          <td>Incidents per town per hour, counted by Kafka Streams and read from its state store, newest hour
+            first. A 503 while Kafka Streams is starting.
+            <div class="params">Optional <code>hours</code> (1–48, default 24), <code>town</code> (case ignored)</div></td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incident-counts.kml">/api/incident-counts.kml</a><span class="tag">KML</span></td>
+          <td>The same counts as KML: a circle per town, sized by its count, in a folder per hour.</td>
+        </tr>
+        <tr>
+          <td class="url"><a href="/api/incident-counts/network-link.kml">/api/incident-counts/network-link.kml</a><span class="tag">KML</span></td>
+          <td>A Google Earth network link that reloads the counts every minute.</td>
+        </tr>
+      </tbody>
+    </table>
   </section>
 
   <section id="google-earth">
@@ -347,7 +409,8 @@
       <tbody>
         <tr>
           <td class="url"><a href="/api/network-link.kml">/api/network-link.kml</a><span class="tag">KML</span></td>
-          <td>Every layer at once: one network link each for earthquakes, weather alerts, fires and the ISS.
+          <td>Every layer at once: one network link each for earthquakes, weather alerts, fires, the ISS,
+            and the 911 incidents, their alerts and their counts.
             The easiest place to start.</td>
         </tr>
       </tbody>

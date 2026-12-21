@@ -25,6 +25,13 @@ public class DeadLetterRoute extends RouteBuilder {
     public static final String WEATHER_ALERTS = "weather-alert-dead-letter";
     /** Route id of the fires pipeline's dead-letter route. */
     public static final String FIRES = "fire-dead-letter";
+    /** Route id of the incidents pipeline's dead-letter route. */
+    public static final String INCIDENTS = "incident-dead-letter";
+    /**
+     * Route id of the incident alerts' dead-letter route. A message neither consumer
+     * group can read reaches incidents.dlq once from each, with its own dlqSource.
+     */
+    public static final String INCIDENT_ALERTS = "incident-alert-dead-letter";
 
     /** Kafka header on a dead letter: the exception class and message. */
     public static final String ERROR_HEADER = "dlqError";

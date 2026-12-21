@@ -61,6 +61,28 @@ fires:
   retry:
     delay: 10
 
+incidents:
+  # No real page, no Kafka. The feed route's tests check what it publishes on a mock;
+  # the persist and alert routes, two consumer groups in production, each consume a
+  # direct: endpoint of their own (one direct: endpoint can't have two consumers)
+  enabled: false
+  publish-uri: mock:publish-incidents
+  consume-uri: direct:incidents
+  dlq-uri: mock:incident-dead-letter
+  retry:
+    delay: 10
+
+incident-alerts:
+  consume-uri: direct:incident-alerts
+  dlq-uri: mock:incident-alert-dead-letter
+  retry:
+    delay: 10
+
+incident-counts:
+  # No Kafka for Kafka Streams: IncidentCountsTopologyTest runs the topology on
+  # TopologyTestDriver instead, and GeoFeedsStreamingIT on a real broker
+  enabled: false
+
 kafka-topics:
   # Unit tests have no Kafka; the ITs turn this back on
   declare: false

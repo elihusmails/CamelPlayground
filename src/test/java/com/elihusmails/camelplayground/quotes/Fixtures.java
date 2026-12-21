@@ -35,6 +35,18 @@ public final class Fixtures {
     /** Two real VIIRS detections, from NOAA-20. */
     public static final String FIRES_VIIRS = "fixtures/fires-viirs.csv";
 
+    /**
+     * A stand-in for the Oneida County 911 Center's live activity feed: the real
+     * page's table markup with made-up incidents. Seven rows, five readable: a
+     * cardiac arrest and a noise complaint in Utica, a structure fire in Rome, a sick
+     * person in Yorkville and a crash in Floyd (all on 2026-12-20, 3:05 to 4:35 pm
+     * Eastern, with an alarm in Utica at 3:05); one with no coordinates; one broken.
+     */
+    public static final String INCIDENTS_PAGE = "fixtures/oneida-911-feed.html";
+
+    /** The feed page with no incident table, as a redesign might leave it. */
+    public static final String INCIDENTS_PAGE_NO_TABLE = "fixtures/oneida-911-no-table.html";
+
     /** The NWS's answer for a forecast zone, such as "WAZ035": its name and outline. */
     public static String weatherZone(String zone) {
         return read("fixtures/weather-zone-" + zone + ".json");

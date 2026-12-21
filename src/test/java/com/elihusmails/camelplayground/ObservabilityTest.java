@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 
 import com.elihusmails.camelplayground.earthquakes.EarthquakesConfiguration;
 import com.elihusmails.camelplayground.fires.FiresConfiguration;
+import com.elihusmails.camelplayground.incidents.IncidentsConfiguration;
 import com.elihusmails.camelplayground.iss.IssConfiguration;
 import com.elihusmails.camelplayground.quotes.QuotesConfiguration;
 import com.elihusmails.camelplayground.weather.WeatherAlertsConfiguration;
@@ -81,7 +82,8 @@ class ObservabilityTest {
     void everyCounterExistsFromStartup() throws Exception {
         // So Prometheus sees each one at 0 before its first increment
         for (String counter : Stream.of(QuotesConfiguration.COUNTERS, EarthquakesConfiguration.COUNTERS,
-                IssConfiguration.COUNTERS, WeatherAlertsConfiguration.COUNTERS, FiresConfiguration.COUNTERS)
+                IssConfiguration.COUNTERS, WeatherAlertsConfiguration.COUNTERS, FiresConfiguration.COUNTERS,
+                IncidentsConfiguration.COUNTERS)
                 .flatMap(List::stream).toList()) {
             assertThat(get("/actuator/metrics/" + counter).statusCode()).as(counter).isEqualTo(200);
         }
@@ -108,7 +110,11 @@ class ObservabilityTest {
                 "weather-alert-feed", "weather-alert-zones", "persist-weather-alert", "weather-alert-dead-letter",
                 "find-weather-alerts", "weather-alerts-kml", "weather-alert-network-link",
                 "fire-feed", "persist-fire", "purge-fires", "fire-dead-letter", "find-fires", "fires-kml",
-                "fire-network-link", "all-network-links", "rest-openapi")
+                "fire-network-link", "incident-feed", "persist-incident", "incident-alert", "incident-dead-letter",
+                "incident-alert-dead-letter", "find-incidents", "incidents-kml", "incident-network-link",
+                "find-incident-alerts", "incident-alerts-kml", "incident-alert-network-link",
+                "find-incident-counts", "incident-counts-kml", "incident-count-network-link",
+                "all-network-links", "rest-openapi")
             .noneMatch(id -> id.startsWith("route")); // no generated ids left
     }
 
