@@ -5,7 +5,7 @@
 # app's REST API on localhost:8080, Prometheus on localhost:9090 and Grafana on
 # localhost:3000. To run the app with ./mvnw spring-boot:run instead, start only
 # Postgres and Kafka:
-#   docker compose up -d postgres kafka
+#   docker compose up -d postgres kafka schema-registry
 
 services:
   postgres:
@@ -61,6 +61,32 @@ services:
       retries: 10
       start_period: 10s
 
+  schema-registry:
+    # Confluent Schema Registry: keeps the Avro schemas of the earthquakes topic,
+    # each version under the subject earthquakes-value, and refuses a new version
+    # that breaks the subject's compatibility rule (BACKWARD unless changed). It
+    # stores them in Kafka itself, in the compacted topic _schemas.
+    # Confluent Platform 8.4 is built on Kafka 4.4; keep confluent.version in pom.xml in step
+    image: confluentinc/cp-schema-registry:8.4.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:29092
+      # One broker, so _schemas can only have one replica (the default is 3)
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "8085:8081" # http://localhost:8085/subjects (8081 on your machine is Kafka UI)
+    healthcheck:
+      # The image has no curl or wget: ask for /subjects over bash's /dev/tcp
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8081 && printf 'GET /subjects HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
   app:
     build: .
     image: camel-playground:local
@@ -71,10 +97,14 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      schema-registry:
+        condition: service_healthy
     environment:
-      # Spring maps these onto spring.datasource.url and camel.component.kafka.brokers
+      # Spring maps these onto spring.datasource.url, camel.component.kafka.brokers
+      # and schema-registry.url
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/camelplayground
       CAMEL_COMPONENT_KAFKA_BROKERS: kafka:29092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
       # Wait 20 s before the first scrape and feed fetch, so Prometheus (every 15 s) sees the
       # counters at 0 before they first go up; otherwise Grafana misses that rise
       SCRAPER_DELAY: "20000"
@@ -96,6 +126,8 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: camel-playground
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      # Lets it decode the earthquakes' Avro messages, and shows the schemas and their versions
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
     ports:
       - "8081:8080" # http://localhost:8081
 

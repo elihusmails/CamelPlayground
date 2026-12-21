@@ -1,5 +1,6 @@
 package com.elihusmails.camelplayground.routes;
 
+import com.elihusmails.camelplayground.avro.SchemaRegistryUnavailableException;
 import org.apache.camel.Exchange;
 import org.apache.camel.LoggingLevel;
 import org.apache.camel.builder.RouteBuilder;
@@ -18,7 +19,7 @@ import tools.jackson.core.JacksonException;
  * <ul>
  *   <li>Bad input (not JSON, or one of the route's own "never savable" exceptions)
  *       fails the same way every time: it is dead-lettered at once, with no retries.</li>
- *   <li>The database being unavailable may pass: the save is retried with
+ *   <li>The database, or Schema Registry, being unavailable may pass: it is retried with
  *       exponential backoff, and if it still fails the exchange fails and the
  *       consumer delivers the message again. Never dead-lettered, so an outage
  *       does not empty the topic into the DLQ.</li>
@@ -60,7 +61,8 @@ public abstract class AtLeastOnceRouteBuilder extends RouteBuilder {
         // handled, so if it still fails the consumer goes back to this message later.
         onException(DataAccessResourceFailureException.class,
                     TransientDataAccessException.class,
-                    RecoverableDataAccessException.class)
+                    RecoverableDataAccessException.class,
+                    SchemaRegistryUnavailableException.class)
             .maximumRedeliveries(MAXIMUM_REDELIVERIES)
             .redeliveryDelay(retryDelay)
             .useExponentialBackOff()

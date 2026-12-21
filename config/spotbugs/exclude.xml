@@ -20,4 +20,10 @@
         <Package name="com.elihusmails.camelplayground.routes"/>
         <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
     </Match>
+
+    <!-- Classes avro-maven-plugin generates from src/main/avro: not ours to fix,
+         and remade on every build -->
+    <Match>
+        <Package name="com.elihusmails.camelplayground.earthquakes.avro"/>
+    </Match>
 </FindBugsFilter>

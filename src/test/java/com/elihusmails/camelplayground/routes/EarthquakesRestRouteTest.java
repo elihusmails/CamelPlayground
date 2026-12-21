@@ -15,6 +15,8 @@ import java.util.List;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import com.elihusmails.camelplayground.earthquakes.Earthquake;
+import com.elihusmails.camelplayground.earthquakes.EarthquakeAvro;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.test.spring.junit6.CamelSpringBootTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +51,9 @@ class EarthquakesRestRouteTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private EarthquakeAvro avro;
 
     @BeforeEach
     void saveSomeEarthquakes() {
@@ -150,11 +155,9 @@ class EarthquakesRestRouteTest {
     private void save(String id, Double magnitude, double longitude, double latitude, double hoursAgo,
                       String place, boolean tsunami) {
         Instant time = Instant.now().minus(Duration.ofMinutes((long) (hoursAgo * 60)));
-        producer.sendBody("direct:earthquakes", """
-            {"id":"%s","magnitude":%s,"magnitudeType":"ml","place":"%s","time":"%s","updated":"%s",\
-            "longitude":%s,"latitude":%s,"depthKm":10.0,"status":"reviewed","type":"earthquake",\
-            "url":"https://earthquake.usgs.gov/earthquakes/eventpage/%s","alert":null,"tsunami":%s}"""
-            .formatted(id, magnitude, place, time, time, longitude, latitude, id, tsunami));
+        producer.sendBody("direct:earthquakes", avro.serialize(new Earthquake(id, magnitude, "ml", place, time, time,
+            longitude, latitude, 10.0, "reviewed", "earthquake", "https://earthquake.usgs.gov/earthquakes/eventpage/" + id,
+            null, tsunami)));
     }
 
     private List<String> ids(String path) throws Exception {

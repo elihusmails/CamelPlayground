@@ -1,11 +1,13 @@
 package com.elihusmails.camelplayground.earthquakes;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,6 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.elihusmails.camelplayground.ComposeImages;
+import com.elihusmails.camelplayground.earthquakes.avro.EarthquakeEvent;
 import com.elihusmails.camelplayground.quotes.Fixtures;
 import com.elihusmails.camelplayground.routes.EarthquakeFeedRoute;
 import com.elihusmails.camelplayground.routes.PersistEarthquakeRoute;
@@ -33,42 +36,66 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * The earthquakes pipeline end to end on a real Kafka and Postgres: the saved feed
- * (with its times moved to now) through the feed route, Kafka, the MERGE, and back
- * out of the KML endpoint. Only the timer and USGS are faked.
+ * The earthquakes pipeline end to end on a real Kafka, Schema Registry and Postgres:
+ * the saved feed (with its times moved to now) through the feed route, Avro on
+ * Kafka, the MERGE, and back out of the KML endpoint; then what the registry keeps
+ * and which changes to the schema it would accept. Only the timer and USGS are faked.
  */
 @CamelSpringBootTest
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "earthquakes.period=77777",
     "kafka-topics.declare=true", // as the app does, so topics get their declared partitions
     // Undo the unit-test direct: endpoints so messages really go through Kafka
-    "earthquakes.publish-uri=kafka:${earthquakes.topic}",
+    "earthquakes.publish-uri=kafka:${earthquakes.topic}?valueSerializer=" + EarthquakesStreamingIT.BYTES,
     "earthquakes.consume-uri=kafka:${earthquakes.topic}?groupId=earthquakes-it&autoOffsetReset=earliest"
-        + "&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true",
-    "earthquakes.dlq-uri=kafka:${earthquakes.topic}.dlq",
+        + "&autoCommitEnable=false&allowManualCommit=true&breakOnFirstError=true"
+        + "&valueDeserializer=org.apache.kafka.common.serialization.ByteArrayDeserializer",
+    "earthquakes.dlq-uri=kafka:${earthquakes.topic}.dlq?valueSerializer=" + EarthquakesStreamingIT.BYTES,
 })
 @UseAdviceWith
 @Testcontainers
 class EarthquakesStreamingIT {
 
+    static final String BYTES = "org.apache.kafka.common.serialization.ByteArraySerializer";
+
     private static final Pattern EPOCH_MILLIS = Pattern.compile("\"(time|updated)\": (\\d+)");
+
+    /** Lets Schema Registry reach Kafka at kafka:19092, container to container. */
+    private static final Network NETWORK = Network.newNetwork();
 
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer(ComposeImages.of("postgres"));
 
     @Container
-    static KafkaContainer kafka = new KafkaContainer(ComposeImages.of("kafka"));
+    static KafkaContainer kafka = new KafkaContainer(ComposeImages.of("kafka"))
+        .withNetwork(NETWORK)
+        .withListener("kafka:19092");
+
+    @Container
+    static GenericContainer<?> schemaRegistry = new GenericContainer<>(ComposeImages.of("schema-registry"))
+        .withNetwork(NETWORK)
+        .withEnv("SCHEMA_REGISTRY_HOST_NAME", "schema-registry")
+        .withEnv("SCHEMA_REGISTRY_LISTENERS", "http://0.0.0.0:8081")
+        .withEnv("SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS", "PLAINTEXT://kafka:19092")
+        .withEnv("SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR", "1")
+        .withExposedPorts(8081)
+        .dependsOn(kafka)
+        .waitingFor(Wait.forHttp("/subjects").forStatusCode(200).withStartupTimeout(Duration.ofMinutes(2)));
 
     @DynamicPropertySource
     static void kafkaProperties(DynamicPropertyRegistry registry) {
         registry.add("camel.component.kafka.brokers", kafka::getBootstrapServers);
+        registry.add("schema-registry.url", EarthquakesStreamingIT::registryUrl);
     }
 
     @Value("${local.server.port}")
@@ -86,11 +113,18 @@ class EarthquakesStreamingIT {
     @Autowired
     private MeterRegistry meters;
 
+    @Autowired
+    private EarthquakeAvro avro;
+
     // The containers stop before Spring closes the context, so close the Kafka
     // clients now: a producer closed after its broker has gone waits forever
     @AfterEach
     void stopCamel() {
-        camelContext.stop();
+        // Only after the test that started it: stopping it before would stop the
+        // ProducerTemplate the other test needs
+        if (camelContext.getStatus().isStarted()) {
+            camelContext.stop();
+        }
     }
 
     @Test
@@ -118,9 +152,10 @@ class EarthquakesStreamingIT {
         feed.set(feed.get().replace("\"mag\": 1.09", "\"mag\": 1.2")
             .replace("\"updated\": " + californiaUpdated, "\"updated\": " + (Long.parseLong(californiaUpdated) + 60_000)));
         producer.sendBody("direct:fetch-earthquakes", null);
-        producer.sendBodyAndHeader("kafka:earthquakes", """
-            {"id":"ci41592288","magnitude":0.5,"time":"2026-01-01T00:00:00Z","updated":"2026-01-01T00:00:00Z",\
-            "longitude":-117.2,"latitude":34.0,"tsunami":false}""", KafkaConstants.KEY, "ci41592288");
+        Instant longAgo = Instant.parse("2026-01-01T00:00:00Z");
+        producer.sendBodyAndHeader("kafka:earthquakes?valueSerializer=" + BYTES, avro.serialize(new Earthquake(
+            "ci41592288", 0.5, null, null, longAgo, longAgo, -117.2, 34.0, null, null, null, null, null, false)),
+            KafkaConstants.KEY, "ci41592288");
         assertThat(twoMore.matches(60, TimeUnit.SECONDS)).as("revision and late copy consumed").isTrue();
 
         assertThat(jdbc.queryForObject("SELECT magnitude FROM earthquakes WHERE id = 'ci41592288'", Double.class))
@@ -136,6 +171,69 @@ class EarthquakesStreamingIT {
         assertThat(indonesia).contains("<name>M 5.7</name>").contains("M 6 and over (0)")
             .contains("M 4.5 to 6 (1)");
         assertThat(get("/api/earthquakes?bbox=170,-25,-170,-10")).isEqualTo("[]");
+
+        // The feed route registered the schema the first time it published: version 1
+        // of the subject earthquakes-value, under the registry's default rule, BACKWARD
+        assertThat(registry("GET", "/subjects/earthquakes-value/versions", null)).isEqualTo("[1]");
+        assertThat(registry("GET", "/config", null)).contains("\"compatibilityLevel\":\"BACKWARD\"");
+
+        // A JSON earthquake, as the topic held before it moved to Avro, is dead-lettered
+        producer.sendBodyAndHeader("kafka:earthquakes", "{\"id\":\"old\",\"magnitude\":3.1}",
+            KafkaConstants.KEY, "old");
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
+            assertThat(meters.get("earthquakes.dead.lettered").counter().count()).isEqualTo(1));
+    }
+
+    @Test
+    void theRegistryAcceptsOnlyChangesThatKeepOldMessagesReadable() throws Exception {
+        // The schema the app registers: the generated class's, which is the .avsc file's
+        // plus an "avro.java.string" property on each string (the plugin's stringType)
+        String schema = EarthquakeEvent.getClassSchema().toString();
+        registry("POST", "/subjects/earthquakes-value/versions", schema);
+
+        // BACKWARD: a consumer with the new schema must read messages written with the
+        // old one. A new field with a default is fine: old messages get the default
+        assertThat(isCompatible(withField(schema,
+            "{\"name\":\"felt\",\"type\":[\"null\",\"int\"],\"default\":null}"))).isTrue();
+        // A new field with no default is not: old messages have nothing to give it
+        assertThat(isCompatible(withField(schema, "{\"name\":\"felt\",\"type\":\"int\"}"))).isFalse();
+        // Neither is changing a field's type to one Avro can't promote the old one to
+        String magnitude = "{\"name\":\"magnitude\",\"type\":[\"null\",\"double\"]";
+        assertThat(schema).contains(magnitude);
+        assertThat(isCompatible(schema.replace(magnitude, "{\"name\":\"magnitude\",\"type\":[\"null\",\"string\"]")))
+            .isFalse();
+    }
+
+    /** The schema with one more field, at the end. */
+    private static String withField(String schema, String field) {
+        int end = schema.lastIndexOf(']');
+        return schema.substring(0, end) + "," + field + "]" + schema.substring(end + 1);
+    }
+
+    /** Whether the registry would accept the schema as the subject's next version. */
+    private static boolean isCompatible(String schema) throws Exception {
+        String answer = registry("POST", "/compatibility/subjects/earthquakes-value/versions/latest", schema);
+        assertThat(answer).contains("is_compatible");
+        return answer.contains("\"is_compatible\":true");
+    }
+
+    private static String registryUrl() {
+        return "http://" + schemaRegistry.getHost() + ":" + schemaRegistry.getMappedPort(8081);
+    }
+
+    /** A call to the registry's REST API; a schema is sent as {"schema": "..."}. */
+    private static String registry(String method, String path, String schema) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(registryUrl() + path))
+            .header("Content-Type", "application/vnd.schemaregistry.v1+json");
+        if (schema != null) {
+            String body = tools.jackson.databind.json.JsonMapper.builder().build()
+                .writeValueAsString(java.util.Map.of("schema", schema));
+            request.method(method, HttpRequest.BodyPublishers.ofString(body));
+        }
+        HttpResponse<String> response = HttpClient.newHttpClient().send(request.build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("%s %s: %s", method, path, response.body()).isEqualTo(200);
+        return response.body();
     }
 
     /** The feed with each event's times moved to the last few hours, keeping their order. */
