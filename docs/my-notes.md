@@ -2,6 +2,21 @@
 
 Things I've learned from Claude
 
+## Table of Contents
+
+- [Docker Commands](#docker-commands)
+- [Git Commands](#git-commands)
+- [Kafka Notes](#kafka-notes)
+  - [Notes from PR 23](#notes-from-pr-23)
+  - [Kafka Incident Streams](#kafka-incident-streams)
+  - [How the streams work](#how-the-streams-work)
+- [Apache Avro Integration](#apache-avro-integration)
+- [Swagger Test Script](#swagger-test-script)
+- [Turn on compression](#turn-on-compression)
+- [Writing a custom field serializer](#writing-a-custom-field-serializer)
+- [Check Dependency Versions](#check-dependency-versions)
+- [Vulnerability Scanners](#vulnerability-scanners)
+
 ## Docker Commands
 
 ```bash
@@ -127,3 +142,54 @@ const specUrl = page + '/api/openapi.json';
 })().catch(e => { console.error(e); process.exit(1); });
 
 ```
+
+## Turn on compression
+
+```yml
+server:
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
+```
+
+## Writing a custom field serializer
+
+```java
+@JsonFilter("fields")
+public record Earthquake(...) { }
+```
+
+```java 
+var filters = new SimpleFilterProvider().addFilter("fields",
+        SimpleBeanPropertyFilter.filterOutAllExcept(Set.of("id", "magnitude", "time")));
+String json = mapper.writer(filters).writeValueAsString(quakes);
+// [{"id":"us7000u78j","magnitude":null,"time":"2026-12-21T..."}]
+```
+
+Then here's the general answer:
+
+- To leave out unset fields: use @JsonInclude(NON_NULL) on the class, or set it on the ObjectMapper for every class. Fields that hold null are skipped when the object is written. Use wrapper types such as Integer and Boolean, not primitives, because a primitive is never null.
+- Where it breaks down: when null is also a real value, such as "unknown", leaving it out loses that meaning. That's what makes Earthquake an awkward case, since its magnitude can be null.
+- To choose fields at write time: use @JsonFilter, or @JsonView for a few fixed field sets. This keeps complete objects and decides which fields to write when serializing, instead of building partial objects. It's the usual choice for "return only these fields" in an API.
+- For incoming partial data, such as PATCH requests: JsonNullable<T> tells "absent" apart from "explicitly null".
+
+In most cases @JsonInclude(NON_NULL) is all you need. The other options matter only when null has a meaning of its own.
+
+## Check Dependency Versions
+
+```bash
+mvn versions:display-dependency-updates
+mvn versions:display-plugin-updates
+```
+
+## Vulnerability Scanners
+
+Scanners that flag known vulnerabilities (CVEs)
+These report problems rather than opening update PRs. They're useful in CI, and often a requirement at companies.
+
+- **OWASP Dependency-Check**: has a Maven plugin, and can fail the build when it finds CVEs above a severity you choose.
+- **OSV-Scanner (Google) and Trivy (Aqua)**: check dependency files and container images against public vulnerability databases.
+OWASP Dependency-Track: a server that collects SBOMs (lists of the components in each build, often made with the CycloneDX Maven plugin) and tracks vulnerabilities across many projects.
+- **Commercial****: Snyk, Mend, Sonatype (Nexus Lifecycle) and JFrog Xray. Your company may already pay for one, especially if it uses Nexus or Artifactory.
+- **Built into the platform**: GitLab has dependency scanning in its higher tiers, and Azure DevOps has GitHub Advanced Security for Azure DevOps.
