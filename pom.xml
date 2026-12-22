@@ -38,11 +38,11 @@
         <!-- Likewise: kafka-clients 4.4.0 brings in 1.11.2, which has a HIGH CVE
              (CVE-2026-106451) found by the CI image scan. Remove once
              kafka-clients ships 1.11.4 or later. -->
-        <lz4-java.version>1.11.4</lz4-java.version>
+        <lz4-java.version>1.16.0</lz4-java.version>
         <!-- Likewise: kafka-avro-serializer 8.4.1 brings in Guava 32.0.1-jre, which has a
              HIGH CVE (CVE-2026-102554) found by the CI image scan. Remove once it
              ships 33.7.2 or later. -->
-        <guava.version>33.7.2-jre</guava.version>
+        <guava.version>33.8.0-jre</guava.version>
     </properties>
 
     <!-- Confluent publishes its serializers to its own Maven repository, not Maven Central -->
