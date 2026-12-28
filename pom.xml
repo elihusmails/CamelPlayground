@@ -34,7 +34,7 @@
         <!-- Overrides the version kafka-clients brings in, which has HIGH CVEs
              (CVE-2026-108106, CVE-2026-93451) found by the CI image scan.
              Remove once kafka-clients ships 1.1.10.9 or later. -->
-        <snappy-java.version>1.1.10.12</snappy-java.version>
+        <snappy-java.version>1.1.10.13</snappy-java.version>
         <!-- Likewise: kafka-clients 4.4.0 brings in 1.11.2, which has a HIGH CVE
              (CVE-2026-106451) found by the CI image scan. Remove once
              kafka-clients ships 1.11.4 or later. -->
